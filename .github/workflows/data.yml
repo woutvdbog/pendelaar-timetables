@@ -105,5 +105,5 @@ jobs:
           {
             echo "## Timetables $DATE"
             echo "Rebuilt: ${{ steps.plan.outputs.ops || 'nothing, all current' }}"
-            [ -f build.log ] && { echo '```'; grep -E 'MB|total' build.log; echo '```'; }
+            if [ -f build.log ]; then echo '```'; grep -E 'MB|total' build.log; echo '```'; fi
           } >> "$GITHUB_STEP_SUMMARY"
