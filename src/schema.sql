@@ -1,0 +1,11 @@
+PRAGMA user_version=1;
+CREATE TABLE stops(id INTEGER PRIMARY KEY, code TEXT,name TEXT,x REAL,y REAL,platform TEXT);
+CREATE VIRTUAL TABLE geo USING rtree(id,x,x2,y,y2);
+CREATE TABLE routes(id TEXT PRIMARY KEY,num TEXT,name TEXT,mode INT,color TEXT);
+CREATE TABLE calendar(service TEXT PRIMARY KEY,start INT,end INT,days TEXT);
+CREATE TABLE exceptions(service TEXT,day INT,kind INT,PRIMARY KEY(service,day));
+CREATE TABLE shapes(id TEXT PRIMARY KEY,points TEXT);
+CREATE TABLE patterns(id INTEGER PRIMARY KEY,route TEXT,head TEXT,shape TEXT,direction TEXT);
+CREATE TABLE calls(pattern INT,seq INT,stop INT,dep INT,arr INT,board INT,alight INT,PRIMARY KEY(pattern,seq)) WITHOUT ROWID;
+CREATE TABLE trips(pattern INT,service TEXT,start INT,code TEXT);
+CREATE TABLE metadata(updated INT,etag TEXT,routes INT,stops INT);

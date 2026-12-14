@@ -1,0 +1,18 @@
+[package]
+name = "pendelaar-pipeline"
+version = "0.1.0"
+edition = "2021"
+description = "Builds compact per-operator transport databases for Pendelaar mobile"
+
+[dependencies]
+serde_json = "1"
+csv = "1"
+chrono = "0.4"
+chrono-tz = "0.10"
+rusqlite = { version = "0.37", features = ["bundled"] }
+zip = { version = "4", default-features = false, features = ["deflate"] }
+flate2 = "1"
+sha2 = "0.10"
+
+[profile.release]
+opt-level = 3

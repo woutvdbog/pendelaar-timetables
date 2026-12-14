@@ -1,0 +1,391 @@
+//! Builds compact per-operator SQLite databases for Pendelaar mobile.
+//!
+//! Reuses the desktop GTFS importer (`import.rs`) and OSM rail matcher (`tracks.rs`), then:
+//! - keeps only trips whose service runs in a rolling window (default 14 days),
+//! - simplifies GTFS shapes (Douglas–Peucker, 3 m) and stores them as encoded polylines,
+//! - precomputes NMBS rail geometry so the phone never runs A*,
+//! - adds the side to get out on at train stops, from `platform_sides.json` (see tools/),
+//! - VACUUMs, gzips and writes `manifest.json` with sizes and SHA-256 hashes.
+//!
+//! Usage: pendelaar-pipeline --input .cache --out dist [--date 2026-12-13] [--days 14] [--ops delijn,tec]
+//! Input: `<op>.zip` per operator (optional `<op>.etag`). Output: `<op>.sqlite.gz` + `manifest.json`.
+
+// import.rs and tracks.rs are copies of the Pendelaar desktop app's GTFS importer and rail tracks.
+#[allow(dead_code)]
+mod import;
+mod tracks;
+mod exits;
+mod geometry;
+
+use chrono::{Datelike, Duration, NaiveDate, Utc};
+use rusqlite::{params, Connection};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashMap,
+    fs,
+    io::{BufReader, BufWriter, Read, Write},
+    path::{Path, PathBuf},
+    time::Instant,
+};
+
+type Res<T> = Result<T, Box<dyn std::error::Error>>;
+
+const OPERATORS: [(&str, &str); 4] = [
+    ("delijn", "De Lijn"),
+    ("nmbssncb", "NMBS/SNCB"),
+    ("stibmivb", "MIVB/STIB"),
+    ("tec", "TEC"),
+];
+const SOURCE: &str = "https://api-management-discovery-production.azure-api.net/api/gtfs/feed/{op}/static";
+
+struct Args {
+    input: PathBuf,
+    out: PathBuf,
+    date: NaiveDate,
+    days: i64,
+    ops: Vec<String>,
+    reuse: bool,
+}
+
+fn args() -> Res<Args> {
+    let mut a = Args {
+        input: ".cache".into(),
+        out: "dist".into(),
+        date: Utc::now().with_timezone(&chrono_tz::Europe::Brussels).date_naive(),
+        days: 14,
+        ops: OPERATORS.iter().map(|o| o.0.to_string()).collect(),
+        reuse: false,
+    };
+    let mut it = std::env::args().skip(1);
+    while let Some(k) = it.next() {
+        let mut v = || it.next().ok_or(format!("missing value for {k}"));
+        match k.as_str() {
+            "--input" => a.input = v()?.into(),
+            "--out" => a.out = v()?.into(),
+            "--date" => a.date = NaiveDate::parse_from_str(&v()?, "%Y-%m-%d")?,
+            "--days" => a.days = v()?.parse()?,
+            "--ops" => a.ops = v()?.split(',').map(str::to_string).collect(),
+            "--reuse" => a.reuse = true,
+            _ => return Err(format!("unknown argument {k}").into()),
+        }
+    }
+    Ok(a)
+}
+
+fn ymd(d: NaiveDate) -> i64 {
+    d.format("%Y%m%d").to_string().parse().unwrap()
+}
+
+struct Stats {
+    op: String,
+    routes: i64,
+    stops: i64,
+    patterns: i64,
+    trips: i64,
+    shapes: i64,
+    rail_matched: i64,
+    rail_gaps: i64,
+}
+
+// Approximate language border, west to east: stations north of it are in Flanders.
+const LANGUAGE_BORDER: [(f64, f64); 17] = [
+    (2.50, 50.82), (2.90, 50.80), (3.10, 50.79), (3.30, 50.76), (3.45, 50.76), (3.60, 50.73), (3.80, 50.735),
+    (4.00, 50.73), (4.15, 50.71), (4.30, 50.725), (4.45, 50.75), (4.60, 50.76), (4.80, 50.77), (5.05, 50.74),
+    (5.30, 50.72), (5.68, 50.75), (6.40, 50.76),
+];
+
+fn in_flanders(x: f64, y: f64) -> bool {
+    let w = LANGUAGE_BORDER.windows(2).find(|w| x >= w[0].0 && x <= w[1].0);
+    match w {
+        Some(w) => y > w[0].1 + (w[1].1 - w[0].1) * (x - w[0].0) / (w[1].0 - w[0].0),
+        None => y > 50.75,
+    }
+}
+
+fn in_brussels(x: f64, y: f64) -> bool {
+    (4.25..=4.48).contains(&x) && (50.77..=50.92).contains(&y)
+}
+
+/// NMBS names stops in French and puts Dutch in translations.txt. Use the local name:
+/// Dutch in Flanders, French in Wallonia, both in Brussels. Headsigns follow their stop.
+fn localise_names(db: &Connection, zip: &Path) -> Res<usize> {
+    let mut archive = zip::ZipArchive::new(fs::File::open(zip)?)?;
+    let Ok(file) = archive.by_name("translations.txt") else { return Ok(0) };
+    let mut nl = HashMap::<String, String>::new();
+    let mut rd = csv::Reader::from_reader(file);
+    let h = rd.headers()?.clone();
+    let col = |n: &str| h.iter().position(|c| c == n);
+    let (Some(t), Some(f), Some(v), Some(l), Some(tr)) = (col("table_name"), col("field_name"), col("field_value"), col("language"), col("translation")) else {
+        return Ok(0);
+    };
+    for r in rd.records() {
+        let r = r?;
+        if &r[t] == "stops" && &r[f] == "stop_name" && &r[l] == "nl" && r[v] != r[tr] {
+            nl.insert(r[v].to_string(), r[tr].to_string());
+        }
+    }
+    let mut renamed = HashMap::<String, String>::new();
+    {
+        let mut q = db.prepare("SELECT DISTINCT name,avg(x),avg(y) FROM stops GROUP BY name")?;
+        let rows = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?, r.get::<_, f64>(2)?)))?;
+        for row in rows {
+            let (fr, x, y) = row?;
+            let Some(du) = nl.get(&fr) else { continue };
+            let local = if in_brussels(x, y) {
+                format!("{du} / {fr}")
+            } else if in_flanders(x, y) {
+                du.clone()
+            } else {
+                continue;
+            };
+            renamed.insert(fr, local);
+        }
+    }
+    let mut stop = db.prepare("UPDATE stops SET name=?2 WHERE name=?1")?;
+    let mut head = db.prepare("UPDATE patterns SET head=?2 WHERE head=?1")?;
+    for (fr, local) in &renamed {
+        stop.execute(params![fr, local])?;
+        head.execute(params![fr, local])?;
+    }
+    Ok(renamed.len())
+}
+
+fn compact(full: &Path, target: &Path, op: &str, etag: &str, a: &Args, zip: &Path) -> Res<Stats> {
+    if target.exists() {
+        fs::remove_file(target)?;
+    }
+    let db = Connection::open(target)?;
+    db.execute_batch("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA page_size=4096;")?;
+    db.execute_batch(include_str!("../schema.sql"))?;
+    db.execute("ATTACH ?1 AS src", [full.to_str().unwrap()])?;
+
+    // The phone's query looks two days back for after-midnight trips and one day ahead.
+    let window_start = a.date;
+    let window_end = a.date + Duration::days(a.days - 1);
+    db.execute_batch("CREATE TEMP TABLE keep(service TEXT PRIMARY KEY) WITHOUT ROWID")?;
+    {
+        let mut d = window_start - Duration::days(2);
+        while d <= window_end {
+            db.execute(
+                "INSERT OR IGNORE INTO keep SELECT c.service FROM src.calendar c LEFT JOIN src.exceptions e ON e.service=c.service AND e.day=?1 \
+                 WHERE coalesce(e.kind=1,?1 BETWEEN start AND end AND substr(days,?2,1)='1') \
+                 UNION SELECT service FROM src.exceptions WHERE day=?1 AND kind=1",
+                params![ymd(d), d.weekday().number_from_monday()],
+            )?;
+            d += Duration::days(1);
+        }
+    }
+    let lo = ymd(window_start - Duration::days(2));
+    let hi = ymd(window_end + Duration::days(1));
+
+    let tx = db.unchecked_transaction()?;
+    tx.execute_batch(
+        "CREATE TEMP TABLE svc(old TEXT PRIMARY KEY,id INTEGER) WITHOUT ROWID;
+         INSERT INTO svc SELECT service,row_number() OVER (ORDER BY service) FROM keep;
+         INSERT INTO calendar SELECT s.id,c.start,c.end,c.days FROM src.calendar c JOIN svc s ON s.old=c.service;
+         CREATE TEMP TABLE kp(id INTEGER PRIMARY KEY);
+         INSERT OR IGNORE INTO kp SELECT t.pattern FROM src.trips t JOIN svc s ON s.old=t.service;
+         INSERT INTO trips SELECT t.pattern,s.id,t.start FROM src.trips t JOIN svc s ON s.old=t.service ORDER BY t.pattern,t.start;
+         INSERT INTO calls SELECT c.* FROM src.calls c JOIN kp ON kp.id=c.pattern;
+         INSERT INTO stops SELECT id,name,x,y,coalesce(platform,'') FROM src.stops WHERE id IN (SELECT DISTINCT stop FROM calls);
+         INSERT INTO routes SELECT * FROM src.routes WHERE id IN (SELECT route FROM src.patterns WHERE id IN (SELECT id FROM kp));",
+    )?;
+    tx.execute(
+        "INSERT INTO exceptions SELECT s.id,e.day,e.kind FROM src.exceptions e JOIN svc s ON s.old=e.service WHERE e.day BETWEEN ?1 AND ?2",
+        params![lo, hi],
+    )?;
+
+    // Geometry: simplified GTFS shapes, or precomputed rail paths for trains without shapes.
+    let mut shape_ids = HashMap::<String, i64>::new();
+    let mut rail_ids = HashMap::<String, i64>::new();
+    let (mut rail_matched, mut rail_gaps) = (0, 0);
+    let mut shape_points = HashMap::<i64, Vec<[f64; 2]>>::new();
+    let mut pattern_shape = Vec::<(i64, i64)>::new();
+    {
+        let mut pats = tx.prepare(
+            "SELECT p.id,p.route,p.head,p.shape,p.direction,r.mode,s.points FROM src.patterns p JOIN kp ON kp.id=p.id \
+             JOIN src.routes r ON r.id=p.route LEFT JOIN src.shapes s ON s.id=p.shape ORDER BY p.id",
+        )?;
+        let mut stops_of = tx.prepare(
+            "SELECT group_concat(s.id),json_group_array(json_object('x',s.x,'y',s.y)) FROM (SELECT * FROM src.calls WHERE pattern=? ORDER BY seq) c JOIN src.stops s ON s.id=c.stop",
+        )?;
+        let mut put_shape = tx.prepare("INSERT INTO shapes VALUES(?,?,?)")?;
+        let mut put_pattern = tx.prepare("INSERT INTO patterns VALUES(?,?,?,?,?)")?;
+        let mut rows = pats.query([])?;
+        let mut next = 1i64;
+        while let Some(r) = rows.next()? {
+            let pid: i64 = r.get(0)?;
+            let shape: String = r.get::<_, Option<String>>(3)?.unwrap_or_default();
+            let mode: i64 = r.get::<_, Option<i64>>(5)?.unwrap_or(-1);
+            let points: Option<String> = r.get(6)?;
+            let mut sid: Option<i64> = None;
+            if let Some(points) = points {
+                sid = Some(match shape_ids.get(&shape) {
+                    Some(&i) => i,
+                    None => {
+                        let pts: Vec<[f64; 2]> = serde_json::from_str(&points)?;
+                        let simple = geometry::simplify(&pts, 3.0);
+                        let line = geometry::encode(&simple);
+                        put_shape.execute(params![next, line, Option::<String>::None])?;
+                        shape_points.insert(next, simple);
+                        shape_ids.insert(shape.clone(), next);
+                        next += 1;
+                        next - 1
+                    }
+                });
+            } else if mode == 2 {
+                let (key, stops): (String, String) = stops_of.query_row([pid], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                sid = Some(match rail_ids.get(&key) {
+                    Some(&i) => i,
+                    None => {
+                        let stops: Vec<Value> = serde_json::from_str(&stops)?;
+                        let m = tracks::match_stops(&stops);
+                        let simple = |v: &Value| -> Vec<Vec<[f64; 2]>> {
+                            v.as_array()
+                                .into_iter()
+                                .flatten()
+                                .map(|seg| geometry::simplify(&serde_json::from_value::<Vec<[f64; 2]>>(seg.clone()).unwrap_or_default(), 3.0))
+                                .collect()
+                        };
+                        let (on_track, off_track) = (simple(&m["tracks"]), simple(&m["gaps"]));
+                        let tracks: Vec<String> = on_track.iter().map(|p| geometry::encode(p)).collect();
+                        let gaps: Vec<String> = off_track.iter().map(|p| geometry::encode(p)).collect();
+                        // Only the stretches matched to real track tell which way a train runs.
+                        shape_points.insert(next, on_track.concat());
+                        rail_matched += tracks.len() as i64;
+                        rail_gaps += gaps.len() as i64;
+                        put_shape.execute(params![
+                            next,
+                            tracks.join(" "),
+                            if gaps.is_empty() { None } else { Some(gaps.join(" ")) }
+                        ])?;
+                        rail_ids.insert(key, next);
+                        next += 1;
+                        next - 1
+                    }
+                });
+            }
+            if let Some(sid) = sid {
+                pattern_shape.push((pid, sid));
+            }
+            put_pattern.execute(params![pid, r.get::<_, String>(1)?, r.get::<_, String>(2)?, sid, r.get::<_, String>(4)?])?;
+        }
+    }
+    if op == "nmbssncb" {
+        let n = exits::write(&tx, &shape_points, &pattern_shape)?;
+        eprintln!("  {op}: exit side known at {n} train stops");
+        let n = localise_names(&tx, zip)?;
+        eprintln!("  {op}: {n} station names localised");
+    }
+    tx.execute_batch(
+        "CREATE INDEX nearby ON calls(stop,board,pattern);
+         CREATE INDEX timetable ON trips(pattern,start,service);
+         CREATE INDEX names ON stops(name COLLATE NOCASE);
+         CREATE INDEX lonlat ON stops(x,y);",
+    )?;
+    let count = |t: &str| -> rusqlite::Result<i64> { tx.query_row(&format!("SELECT count(*) FROM {t}"), [], |r| r.get(0)) };
+    let s = Stats {
+        op: op.into(),
+        routes: count("routes")?,
+        stops: count("stops")?,
+        patterns: count("patterns")?,
+        trips: count("trips")?,
+        shapes: count("shapes")?,
+        rail_matched,
+        rail_gaps,
+    };
+    tx.execute(
+        "INSERT INTO metadata VALUES(?,unixepoch(),?,?,?,?,?,?,?)",
+        params![op, ymd(window_start), ymd(window_end), etag, s.routes, s.stops, s.patterns, s.trips],
+    )?;
+    if s.trips == 0 {
+        return Err(format!("{op}: no trips in window").into());
+    }
+    tx.commit()?;
+    db.execute_batch("DETACH src; VACUUM; PRAGMA optimize;")?;
+    Ok(s)
+}
+
+fn sha256(path: &Path) -> Res<String> {
+    let mut h = Sha256::new();
+    let mut f = BufReader::new(fs::File::open(path)?);
+    let mut buf = vec![0; 1 << 20];
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    Ok(format!("{:x}", h.finalize()))
+}
+
+fn gzip(src: &Path, dst: &Path) -> Res<()> {
+    let mut input = BufReader::new(fs::File::open(src)?);
+    let mut enc = flate2::write::GzEncoder::new(BufWriter::new(fs::File::create(dst)?), flate2::Compression::best());
+    std::io::copy(&mut input, &mut enc)?;
+    enc.finish()?.flush()?;
+    Ok(())
+}
+
+fn main() -> Res<()> {
+    let a = args()?;
+    fs::create_dir_all(a.out.join("work"))?;
+    let mut entries = vec![];
+    for op in &a.ops {
+        let name = OPERATORS.iter().find(|o| o.0 == op).ok_or(format!("unknown operator {op}"))?.1;
+        let zip = a.input.join(format!("{op}.zip"));
+        let etag = fs::read_to_string(a.input.join(format!("{op}.etag"))).unwrap_or_default().trim().to_string();
+        let full = a.out.join("work").join(format!("{op}.full.sqlite"));
+        let t = Instant::now();
+        if !(a.reuse && full.exists()) {
+            if full.exists() {
+                fs::remove_file(&full)?;
+            }
+            import::import(&zip, &full, &etag, |s| eprintln!("  {op}: {s}"))?;
+        }
+        let imported = t.elapsed();
+        let db = a.out.join(format!("{op}.sqlite"));
+        let s = compact(&full, &db, op, &etag, &a, &zip)?;
+        let gz = a.out.join(format!("{op}.sqlite.gz"));
+        gzip(&db, &gz)?;
+        let (zip_bytes, full_bytes, db_bytes, gz_bytes) = (
+            fs::metadata(&zip)?.len(),
+            fs::metadata(&full)?.len(),
+            fs::metadata(&db)?.len(),
+            fs::metadata(&gz)?.len(),
+        );
+        eprintln!(
+            "{op}: gtfs {:.1} MB · full {:.1} MB · compact {:.1} MB · gz {:.1} MB · {} routes, {} stops, {} patterns, {} trips, {} shapes, rail {} legs matched / {} gaps · import {:.1}s total {:.1}s",
+            zip_bytes as f64 / 1e6, full_bytes as f64 / 1e6, db_bytes as f64 / 1e6, gz_bytes as f64 / 1e6,
+            s.routes, s.stops, s.patterns, s.trips, s.shapes, s.rail_matched, s.rail_gaps,
+            imported.as_secs_f64(), t.elapsed().as_secs_f64()
+        );
+        entries.push(json!({
+            "id": s.op, "name": name,
+            "file": format!("{op}.sqlite.gz"),
+            "bytes": gz_bytes, "sha256": sha256(&gz)?,
+            "sqliteBytes": db_bytes, "sqliteSha256": sha256(&db)?,
+            "format": 2,
+            "counts": {"routes": s.routes, "stops": s.stops, "patterns": s.patterns, "trips": s.trips, "shapes": s.shapes},
+            "measured": {"gtfsBytes": zip_bytes, "fullSqliteBytes": full_bytes},
+            // Per operator, so the daily job can rebuild one operator and keep the others' files.
+            "window": {"start": a.date.to_string(), "end": (a.date + Duration::days(a.days - 1)).to_string()},
+            "source": {"url": SOURCE.replace("{op}", op), "etag": etag, "sha256": sha256(&zip)?, "licence": "CC BY 4.0", "attribution": format!("{name} via Belgian Mobility open data")},
+        }));
+    }
+    let window_end = a.date + Duration::days(a.days - 1);
+    let total: u64 = entries.iter().map(|e| e["bytes"].as_u64().unwrap()).sum();
+    let manifest = json!({
+        "version": 1,
+        "built": Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        "window": {"start": a.date.to_string(), "end": window_end.to_string()},
+        "totalBytes": total,
+        "operators": entries,
+    });
+    fs::write(a.out.join("manifest.json"), serde_json::to_string_pretty(&manifest)?)?;
+    eprintln!("total compressed {:.1} MB", total as f64 / 1e6);
+    Ok(())
+}
+

@@ -1,0 +1,109 @@
+# Every night: fetch the four timetables and publish them for the Pendelaar app as the
+# `data-latest` release. The app reads
+#   https://github.com/woutvdbog/pendelaar-timetables/releases/download/data-latest/manifest.json
+#
+# Only operators whose timetable or exit sides changed, or whose days run low, are rebuilt
+# (tools/publish.py), so phones download a file only when it really changed.
+name: data
+
+on:
+  schedule:
+    - cron: "15 3 * * *" # 04:15 Brussels in winter, 05:15 in summer
+  workflow_dispatch:
+    inputs:
+      all:
+        description: Rebuild every operator
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # publish the release, and commit the manifest
+
+concurrency:
+  group: data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: data-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download timetables
+        run: |
+          mkdir -p .cache
+          for op in delijn nmbssncb stibmivb tec; do
+            url="https://api-management-discovery-production.azure-api.net/api/gtfs/feed/$op/static"
+            curl -sSfL --retry 3 --retry-delay 20 -A "pendelaar-pipeline" -D ".cache/$op.headers" -o ".cache/$op.zip" "$url"
+            grep -i '^etag:' ".cache/$op.headers" | sed 's/^[Ee][Tt][Aa][Gg]: *//' | tr -d '\r' > ".cache/$op.etag" || true
+            ls -l ".cache/$op.zip"
+            sleep 7 # the provider allows 10 requests a minute
+          done
+
+      - name: Previous release
+        run: |
+          mkdir -p prev
+          gh release download "$TAG" -D prev 2>/dev/null || echo "No release yet: building everything."
+
+      - name: Decide what to rebuild
+        id: plan
+        run: |
+          DATE=$(TZ=Europe/Brussels date +%F)
+          echo "DATE=$DATE" >> "$GITHUB_ENV"
+          if [ "${{ inputs.all }}" = "true" ]; then ops="delijn nmbssncb stibmivb tec"; else ops=$(python3 -I tools/publish.py plan --today "$DATE"); fi
+          echo "ops=$ops" >> "$GITHUB_OUTPUT"
+          echo "Rebuilding: ${ops:-nothing}"
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.plan.outputs.ops != ''
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.plan.outputs.ops != ''
+
+      - name: Build
+        if: steps.plan.outputs.ops != ''
+        run: |
+          cargo build --release
+          ops=$(echo "${{ steps.plan.outputs.ops }}" | tr ' ' ',')
+          target/release/pendelaar-pipeline --input .cache --out dist --date "$DATE" --days 28 --ops "$ops" 2>&1 | tee build.log
+          python3 -I tools/publish.py merge
+          ls -l out
+
+      - name: Publish
+        if: steps.plan.outputs.ops != ''
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --latest --title "Timetables" --notes "Daily timetables for the Pendelaar app. Sources: De Lijn, NMBS/SNCB, MIVB/STIB and TEC via Belgian Mobility open data (CC BY 4.0); exit sides © OpenStreetMap contributors (ODbL)."
+          fi
+          # Data files first, the manifest last: a phone never sees a manifest whose files aren't there.
+          gh release upload "$TAG" out/*.sqlite.gz --clobber
+          gh release upload "$TAG" out/manifest.json --clobber
+          # Keep the files of this manifest and the one before, for downloads still under way.
+          keep=$(python3 -I -c 'import json,sys; print("\n".join(e["file"] for p in sys.argv[1:] for e in json.load(open(p)).get("operators",[])))' out/manifest.json $(ls prev/manifest.json 2>/dev/null))
+          gh release view "$TAG" --json assets -q '.assets[].name' | grep '\.sqlite\.gz$' | while read -r f; do
+            echo "$keep" | grep -qx "$f" || gh release delete-asset "$TAG" "$f" -y
+          done
+
+      - name: Record the manifest
+        if: steps.plan.outputs.ops != ''
+        run: |
+          # A copy in the repository: a history of what was published, and repository activity,
+          # without which GitHub pauses scheduled workflows after 60 days.
+          cp out/manifest.json manifest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git commit -m "Timetables $DATE: ${{ steps.plan.outputs.ops }}" && git push || true
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Timetables $DATE"
+            echo "Rebuilt: ${{ steps.plan.outputs.ops || 'nothing, all current' }}"
+            [ -f build.log ] && { echo '```'; grep -E 'MB|total' build.log; echo '```'; }
+          } >> "$GITHUB_STEP_SUMMARY"

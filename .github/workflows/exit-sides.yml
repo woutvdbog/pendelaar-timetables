@@ -1,0 +1,48 @@
+# Once a month: derive again from OpenStreetMap which side of the train each NMBS platform is on
+# (tools/platform_sides.py) and commit platform_sides.json when it changed. The next nightly
+# build then includes it. Platforms rarely change, so a month is plenty.
+name: exit-sides
+
+on:
+  schedule:
+    - cron: "40 2 1 * *" # the 1st of every month
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  derive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the NMBS timetable
+        run: |
+          mkdir -p .cache
+          curl -sSfL --retry 3 --retry-delay 20 -A "pendelaar-pipeline" -o .cache/nmbssncb.zip \
+            "https://api-management-discovery-production.azure-api.net/api/gtfs/feed/nmbssncb/static"
+
+      - name: Derive exit sides
+        run: python3 -I tools/platform_sides.py --gtfs .cache/nmbssncb.zip --out new_sides.json
+
+      - name: Commit when changed
+        run: |
+          # Refuse a sudden drop (an OpenStreetMap outage or a broken query), keep what we have.
+          python3 -I - <<'PY'
+          import json, sys
+          old = json.load(open('platform_sides.json'))['platforms']
+          new = json.load(open('new_sides.json'))['platforms']
+          print(f'{len(old)} platforms before, {len(new)} now')
+          if len(new) < 0.9 * len(old):
+              sys.exit('Far fewer platforms than before: not replacing them.')
+          if new == old:
+              print('No change.')
+          else:
+              json.dump(json.load(open('new_sides.json')), open('platform_sides.json', 'w'), separators=(',', ':'))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add platform_sides.json
+          git commit -m "Exit sides from OpenStreetMap, $(date +%F)" && git push || echo "Nothing to commit."
