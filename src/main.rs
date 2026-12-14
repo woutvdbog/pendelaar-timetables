@@ -175,6 +175,77 @@ fn train_numbers(db: &Connection, zip: &Path) -> Res<usize> {
     Ok(n)
 }
 
+/// NMBS's minimum change times (transfers.txt, all of type 2) into `stations` and `changes`; see
+/// schema.sql. Stop codes look like `gs:nmbssncb:8892007` (a station) or `gs:nmbssncb:8892007_10`
+/// (its platform 10). Run after the stops and the `tnum` train numbers are in.
+fn change_rules(db: &Connection, zip: &Path) -> Res<usize> {
+    let station = |code: &str| -> Option<i64> { code.strip_prefix("gs:nmbssncb:")?.split('_').next()?.parse().ok() };
+    let mut codes = HashMap::<String, i64>::new();
+    {
+        let mut q = db.prepare("SELECT s.id,s.code FROM src.stops s JOIN stops m ON m.id=s.id")?;
+        let mut put = db.prepare("INSERT INTO stations VALUES(?1,?2)")?;
+        let mut rows = q.query([])?;
+        while let Some(r) = rows.next()? {
+            let (id, code): (i64, String) = (r.get(0)?, r.get(1)?);
+            if let Some(st) = station(&code) {
+                put.execute(params![id, st])?;
+            }
+            codes.insert(code, id);
+        }
+    }
+    let mut archive = zip::ZipArchive::new(fs::File::open(zip)?)?;
+    let Ok(file) = archive.by_name("transfers.txt") else { return Ok(0) };
+    let mut rd = csv::Reader::from_reader(file);
+    let h = rd.headers()?.clone();
+    let col = |n: &str| h.iter().position(|c| c == n);
+    let (Some(fs_), Some(ts), Some(ty), Some(mt)) = (col("from_stop_id"), col("to_stop_id"), col("transfer_type"), col("min_transfer_time")) else {
+        return Ok(0);
+    };
+    let (ft, tt) = (col("from_trip_id"), col("to_trip_id"));
+    let mut num = db.prepare("SELECT num FROM tnum WHERE code=?1")?;
+    let mut num_of = |trip: &str| -> Option<i64> { num.query_row([trip], |r| r.get(0)).ok() };
+    let mut put = db.prepare("INSERT INTO changes VALUES(?1,?2,?3,?4,?5,?6,?7)")?;
+    let mut n = 0;
+    for r in rd.records() {
+        let r = r?;
+        if &r[ty] != "2" {
+            continue;
+        }
+        let (Some(a), Some(b), Ok(min)) = (station(&r[fs_]), station(&r[ts]), r[mt].trim().parse::<i64>()) else { continue };
+        // A platform: only when the rule names one, and only if trains still stop there.
+        let platform = |code: &str| -> Result<Option<i64>, ()> {
+            if !code.contains('_') {
+                return Ok(None);
+            }
+            codes.get(code).map(|&id| Some(id)).ok_or(())
+        };
+        let (Ok(fp), Ok(tp)) = (platform(&r[fs_]), platform(&r[ts])) else { continue };
+        let trip = |c: Option<usize>| c.map(|i| r[i].trim().to_string()).filter(|s| !s.is_empty());
+        let (fn_, tn) = (trip(ft), trip(tt));
+        let fnum = match &fn_ {
+            Some(t) => match num_of(t) {
+                Some(x) => Some(x),
+                None => continue,
+            },
+            None => None,
+        };
+        let tnum = match &tn {
+            Some(t) => match num_of(t) {
+                Some(x) => Some(x),
+                None => continue,
+            },
+            None => None,
+        };
+        n += put.execute(params![a, b, fp, tp, fnum, tnum, min])?;
+    }
+    // The same rule once: per-trip rules repeat for every day a train runs.
+    db.execute_batch(
+        "CREATE TEMP TABLE ch AS SELECT DISTINCT * FROM changes; DELETE FROM changes; INSERT INTO changes SELECT * FROM ch; DROP TABLE ch;
+         CREATE INDEX changes_at ON changes(from_station,to_station);",
+    )?;
+    Ok(n)
+}
+
 /// The other names a stop goes by, from translations.txt: "ZUIDSTATION" for STIB's "GARE DU MIDI",
 /// "Gand-Saint-Pierre" for "Gent-Sint-Pieters". Search looks them up too. Run after localise_names.
 fn keep_aliases(db: &Connection, zip: &Path) -> Res<usize> {
@@ -371,6 +442,9 @@ fn compact(full: &Path, target: &Path, op: &str, etag: &str, a: &Args, zip: &Pat
         }
     }
     if op == "nmbssncb" {
+        change_rules(&tx, zip)?;
+        let n: i64 = tx.query_row("SELECT count(*) FROM changes", [], |r| r.get(0))?;
+        eprintln!("  {op}: {n} change times");
         let n = exits::write(&tx, &shape_points, &pattern_shape)?;
         eprintln!("  {op}: exit side known at {n} train stops");
         let n = localise_names(&tx, zip)?;

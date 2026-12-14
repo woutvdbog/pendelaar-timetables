@@ -17,3 +17,10 @@ CREATE TABLE exits(pattern INT,seq INT,side INT,PRIMARY KEY(pattern,seq)) WITHOU
 -- Other names of a stop, from the feed's translations.txt ("ZUIDSTATION" for "GARE DU MIDI"), for search.
 -- Added within format 2: apps that don't know the table ignore it.
 CREATE TABLE aliases(alias TEXT NOT NULL,name TEXT NOT NULL,PRIMARY KEY(alias,name)) WITHOUT ROWID;
+-- Trains only, from the feed's transfers.txt: the least time NMBS/SNCB allows to change trains, as
+-- its own planner uses it. station: the station each train stop belongs to (its UIC number).
+-- changes: per station pair (from_stop/to_stop null: any platform), per platform pair, or per
+-- platform and train pair (from_num/to_num: train numbers); the most specific rule wins. min in seconds.
+-- Added within format 2: apps that don't know the tables ignore them.
+CREATE TABLE stations(stop INTEGER PRIMARY KEY,station INT NOT NULL);
+CREATE TABLE changes(from_station INT NOT NULL,to_station INT NOT NULL,from_stop INT,to_stop INT,from_num INT,to_num INT,min INT NOT NULL);
