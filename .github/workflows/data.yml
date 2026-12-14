@@ -15,6 +15,10 @@ on:
         description: Rebuild every operator
         type: boolean
         default: false
+      ops:
+        description: Rebuild only these operators (space-separated), for a pipeline change
+        type: string
+        default: ""
 
 permissions:
   contents: write # publish the release, and commit the manifest
@@ -54,7 +58,9 @@ jobs:
         run: |
           DATE=$(TZ=Europe/Brussels date +%F)
           echo "DATE=$DATE" >> "$GITHUB_ENV"
-          if [ "${{ inputs.all }}" = "true" ]; then ops="delijn nmbssncb stibmivb tec"; else ops=$(python3 -I tools/publish.py plan --today "$DATE"); fi
+          if [ "${{ inputs.all }}" = "true" ]; then ops="delijn nmbssncb stibmivb tec"
+          elif [ -n "${{ inputs.ops }}" ]; then ops="${{ inputs.ops }}"
+          else ops=$(python3 -I tools/publish.py plan --today "$DATE"); fi
           echo "ops=$ops" >> "$GITHUB_OUTPUT"
           echo "Rebuilding: ${ops:-nothing}"
 
