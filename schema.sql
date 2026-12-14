@@ -8,7 +8,8 @@ CREATE TABLE exceptions(service INT,day INT,kind INT,PRIMARY KEY(service,day)) W
 CREATE TABLE shapes(id INTEGER PRIMARY KEY,line TEXT NOT NULL,gaps TEXT);
 CREATE TABLE patterns(id INTEGER PRIMARY KEY,route TEXT NOT NULL,head TEXT,shape INT,direction TEXT);
 CREATE TABLE calls(pattern INT,seq INT,stop INT,dep INT,arr INT,board INT,alight INT,PRIMARY KEY(pattern,seq)) WITHOUT ROWID;
-CREATE TABLE trips(pattern INT NOT NULL,service INT NOT NULL,start INT NOT NULL);
+-- num: the train number (NMBS/SNCB only), to match a trip with live data. Apps that don't know it ignore it.
+CREATE TABLE trips(pattern INT NOT NULL,service INT NOT NULL,start INT NOT NULL,num INT);
 CREATE TABLE metadata(op TEXT,built INT,window_start INT,window_end INT,source_etag TEXT,routes INT,stops INT,patterns INT,trips INT);
 -- Train stops only: the side to get out on, looking the way the train goes (1 left, -1 right).
 -- Only where OpenStreetMap makes it certain (see tools/platform_sides.py); no row means unknown.

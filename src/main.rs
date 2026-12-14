@@ -155,6 +155,26 @@ fn localise_names(db: &Connection, zip: &Path) -> Res<usize> {
     Ok(renamed.len())
 }
 
+/// Train numbers by trip_id, from trips.txt's trip_short_name: NMBS's "2843" for IC 2843, which live data uses.
+fn train_numbers(db: &Connection, zip: &Path) -> Res<usize> {
+    db.execute_batch("CREATE TEMP TABLE tnum(code TEXT PRIMARY KEY,num INT) WITHOUT ROWID")?;
+    let mut archive = zip::ZipArchive::new(fs::File::open(zip)?)?;
+    let mut rd = csv::Reader::from_reader(archive.by_name("trips.txt")?);
+    let h = rd.headers()?.clone();
+    let (Some(id), Some(short)) = (h.iter().position(|c| c == "trip_id"), h.iter().position(|c| c == "trip_short_name")) else {
+        return Ok(0);
+    };
+    let mut put = db.prepare("INSERT OR IGNORE INTO tnum VALUES(?1,?2)")?;
+    let mut n = 0;
+    for r in rd.records() {
+        let r = r?;
+        if let Ok(num) = r[short].trim().parse::<i64>() {
+            n += put.execute(params![&r[id], num])?;
+        }
+    }
+    Ok(n)
+}
+
 /// The other names a stop goes by, from translations.txt: "ZUIDSTATION" for STIB's "GARE DU MIDI",
 /// "Gand-Saint-Pierre" for "Gent-Sint-Pieters". Search looks them up too. Run after localise_names.
 fn keep_aliases(db: &Connection, zip: &Path) -> Res<usize> {
@@ -250,6 +270,13 @@ fn compact(full: &Path, target: &Path, op: &str, etag: &str, a: &Args, zip: &Pat
     let lo = ymd(window_start - Duration::days(2));
     let hi = ymd(window_end + Duration::days(1));
 
+    // Only trains have numbers worth keeping: live data finds a train by its number.
+    if op == "nmbssncb" {
+        let n = train_numbers(&db, zip)?;
+        eprintln!("  {op}: {n} train numbers");
+    } else {
+        db.execute_batch("CREATE TEMP TABLE tnum(code TEXT PRIMARY KEY,num INT) WITHOUT ROWID")?;
+    }
     let tx = db.unchecked_transaction()?;
     tx.execute_batch(
         "CREATE TEMP TABLE svc(old TEXT PRIMARY KEY,id INTEGER) WITHOUT ROWID;
@@ -257,7 +284,7 @@ fn compact(full: &Path, target: &Path, op: &str, etag: &str, a: &Args, zip: &Pat
          INSERT INTO calendar SELECT s.id,c.start,c.end,c.days FROM src.calendar c JOIN svc s ON s.old=c.service;
          CREATE TEMP TABLE kp(id INTEGER PRIMARY KEY);
          INSERT OR IGNORE INTO kp SELECT t.pattern FROM src.trips t JOIN svc s ON s.old=t.service;
-         INSERT INTO trips SELECT t.pattern,s.id,t.start FROM src.trips t JOIN svc s ON s.old=t.service ORDER BY t.pattern,t.start;
+         INSERT INTO trips SELECT t.pattern,s.id,t.start,n.num FROM src.trips t JOIN svc s ON s.old=t.service LEFT JOIN tnum n ON n.code=t.code ORDER BY t.pattern,t.start;
          INSERT INTO calls SELECT c.* FROM src.calls c JOIN kp ON kp.id=c.pattern;
          INSERT INTO stops SELECT id,name,x,y,coalesce(platform,'') FROM src.stops WHERE id IN (SELECT DISTINCT stop FROM calls);
          INSERT INTO routes SELECT * FROM src.routes WHERE id IN (SELECT route FROM src.patterns WHERE id IN (SELECT id FROM kp));",
