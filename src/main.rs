@@ -86,6 +86,10 @@ struct Stats {
     shapes: i64,
     rail_matched: i64,
     rail_gaps: i64,
+    /// The last day in the window with any service: the window's real end when the timetable stops sooner.
+    last: NaiveDate,
+    /// The last day the operator's own timetable runs.
+    feed_end: NaiveDate,
 }
 
 // Approximate language border, west to east: stations north of it are in Flanders.
@@ -205,6 +209,31 @@ fn compact(full: &Path, target: &Path, op: &str, etag: &str, a: &Args, zip: &Pat
     // The phone's query looks two days back for after-midnight trips and one day ahead.
     let window_start = a.date;
     let window_end = a.date + Duration::days(a.days - 1);
+    // A day runs when any service runs on it: its calendar says so and no exception takes it away, or an exception adds it.
+    let runs = |d: NaiveDate| -> Res<bool> {
+        Ok(db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM src.calendar c LEFT JOIN src.exceptions e ON e.service=c.service AND e.day=?1 \
+             WHERE coalesce(e.kind=1,?1 BETWEEN start AND end AND substr(days,?2,1)='1')) OR EXISTS(SELECT 1 FROM src.exceptions WHERE day=?1 AND kind=1)",
+            params![ymd(d), d.weekday().number_from_monday()],
+            |r| r.get(0),
+        )?)
+    };
+    let mut last = window_start - Duration::days(1);
+    let mut d = window_start;
+    while d <= window_end {
+        if runs(d)? {
+            last = d;
+        }
+        d += Duration::days(1);
+    }
+    let feed_end: i64 = db.query_row(
+        "SELECT max(day) FROM (SELECT max(end) day FROM src.calendar UNION ALL SELECT max(day) FROM src.exceptions WHERE kind=1)",
+        [],
+        |r| r.get(0),
+    )?;
+    let feed_end = NaiveDate::parse_from_str(&feed_end.to_string(), "%Y%m%d")?;
+    // Never promise days the operator's timetable doesn't have.
+    let window_end = last.max(window_start);
     db.execute_batch("CREATE TEMP TABLE keep(service TEXT PRIMARY KEY) WITHOUT ROWID")?;
     {
         let mut d = window_start - Duration::days(2);
@@ -339,6 +368,8 @@ fn compact(full: &Path, target: &Path, op: &str, etag: &str, a: &Args, zip: &Pat
         shapes: count("shapes")?,
         rail_matched,
         rail_gaps,
+        last,
+        feed_end,
     };
     tx.execute(
         "INSERT INTO metadata VALUES(?,unixepoch(),?,?,?,?,?,?,?)",
@@ -416,16 +447,17 @@ fn main() -> Res<()> {
             "counts": {"routes": s.routes, "stops": s.stops, "patterns": s.patterns, "trips": s.trips, "shapes": s.shapes},
             "measured": {"gtfsBytes": zip_bytes, "fullSqliteBytes": full_bytes},
             // Per operator, so the daily job can rebuild one operator and keep the others' files.
-            "window": {"start": a.date.to_string(), "end": (a.date + Duration::days(a.days - 1)).to_string()},
-            "source": {"url": SOURCE.replace("{op}", op), "etag": etag, "sha256": sha256(&zip)?, "licence": "CC BY 4.0", "attribution": format!("{name} via Belgian Mobility open data")},
+            // Up to the last day with service, which is sooner when the operator's timetable ends inside the window.
+            "window": {"start": a.date.to_string(), "end": s.last.max(a.date).to_string()},
+            "source": {"url": SOURCE.replace("{op}", op), "etag": etag, "sha256": sha256(&zip)?, "lastDay": s.feed_end.to_string(), "licence": "CC BY 4.0", "attribution": format!("{name} via Belgian Mobility open data")},
         }));
     }
-    let window_end = a.date + Duration::days(a.days - 1);
+    let window_end = entries.iter().filter_map(|e| e["window"]["end"].as_str()).min().unwrap_or_default().to_string();
     let total: u64 = entries.iter().map(|e| e["bytes"].as_u64().unwrap()).sum();
     let manifest = json!({
         "version": 1,
         "built": Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-        "window": {"start": a.date.to_string(), "end": window_end.to_string()},
+        "window": {"start": a.date.to_string(), "end": window_end},
         "totalBytes": total,
         "operators": entries,
     });

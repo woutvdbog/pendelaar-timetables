@@ -2,7 +2,8 @@
 """Decides what the daily job rebuilds, and merges new and kept files into one release.
 
 Phones download an operator again whenever its file changes, so an operator is only rebuilt
-when its timetable changed at the source, its exit sides changed, or its days are running out.
+when its timetable changed at the source, its exit sides changed, or its days are running out
+while the operator's own timetable runs longer.
 
     publish.py plan  --prev prev --cache .cache --today 2026-12-14
         prints the operators to rebuild, space-separated (all of them on the first run)
@@ -63,7 +64,10 @@ def plan(a):
         else:
             end = datetime.date.fromisoformat((e.get('window') or prev['window'])['end'])
             left = (end - today).days + 1
-            if left < REFRESH_DAYS:
+            # Days the operator's own timetable has beyond ours; a rebuild can't add any when it has none.
+            last = e['source'].get('lastDay')
+            more = last is None or datetime.date.fromisoformat(last) > end
+            if left < REFRESH_DAYS and more:
                 why = f'{left} days left'
         print(f'{op}: {why or "unchanged, kept"}', file=sys.stderr)
         if why:
