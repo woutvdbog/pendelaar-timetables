@@ -151,6 +151,48 @@ fn localise_names(db: &Connection, zip: &Path) -> Res<usize> {
     Ok(renamed.len())
 }
 
+/// The other names a stop goes by, from translations.txt: "ZUIDSTATION" for STIB's "GARE DU MIDI",
+/// "Gand-Saint-Pierre" for "Gent-Sint-Pieters". Search looks them up too. Run after localise_names.
+fn keep_aliases(db: &Connection, zip: &Path) -> Res<usize> {
+    let mut archive = zip::ZipArchive::new(fs::File::open(zip)?)?;
+    let Ok(file) = archive.by_name("translations.txt") else { return Ok(0) };
+    let mut rd = csv::Reader::from_reader(file);
+    let h = rd.headers()?.clone();
+    let col = |n: &str| h.iter().position(|c| c == n);
+    let (Some(t), Some(f), Some(v), Some(tr)) = (col("table_name"), col("field_name"), col("field_value"), col("translation")) else {
+        return Ok(0);
+    };
+    // Every spelling of one stop name, in one group.
+    let mut groups: Vec<Vec<String>> = vec![];
+    let mut group_of = HashMap::<String, usize>::new();
+    for r in rd.records() {
+        let r = r?;
+        if &r[t] != "stops" || &r[f] != "stop_name" || r[v].is_empty() || r[tr].is_empty() {
+            continue;
+        }
+        let g = *group_of.entry(r[v].to_string()).or_insert_with(|| {
+            groups.push(vec![r[v].to_string()]);
+            groups.len() - 1
+        });
+        if !groups[g].contains(&r[tr].to_string()) {
+            groups[g].push(r[tr].to_string());
+        }
+        group_of.entry(r[tr].to_string()).or_insert(g);
+    }
+    let names: Vec<String> = db.prepare("SELECT DISTINCT name FROM stops")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    let mut put = db.prepare("INSERT OR IGNORE INTO aliases(alias,name) VALUES(?1,?2)")?;
+    let mut n = 0;
+    for name in &names {
+        let Some(&g) = group_of.get(name) else { continue };
+        for alias in &groups[g] {
+            if !alias.eq_ignore_ascii_case(name) {
+                n += put.execute(params![alias, name])?;
+            }
+        }
+    }
+    Ok(n)
+}
+
 fn compact(full: &Path, target: &Path, op: &str, etag: &str, a: &Args, zip: &Path) -> Res<Stats> {
     if target.exists() {
         fs::remove_file(target)?;
@@ -278,10 +320,13 @@ fn compact(full: &Path, target: &Path, op: &str, etag: &str, a: &Args, zip: &Pat
         let n = localise_names(&tx, zip)?;
         eprintln!("  {op}: {n} station names localised");
     }
+    let n = keep_aliases(&tx, zip)?;
+    eprintln!("  {op}: {n} stop names in other languages");
     tx.execute_batch(
         "CREATE INDEX nearby ON calls(stop,board,pattern);
          CREATE INDEX timetable ON trips(pattern,start,service);
          CREATE INDEX names ON stops(name COLLATE NOCASE);
+         CREATE INDEX aliases_by_alias ON aliases(alias COLLATE NOCASE);
          CREATE INDEX lonlat ON stops(x,y);",
     )?;
     let count = |t: &str| -> rusqlite::Result<i64> { tx.query_row(&format!("SELECT count(*) FROM {t}"), [], |r| r.get(0)) };

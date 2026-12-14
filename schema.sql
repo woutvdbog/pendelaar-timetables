@@ -13,3 +13,6 @@ CREATE TABLE metadata(op TEXT,built INT,window_start INT,window_end INT,source_e
 -- Train stops only: the side to get out on, looking the way the train goes (1 left, -1 right).
 -- Only where OpenStreetMap makes it certain (see tools/platform_sides.py); no row means unknown.
 CREATE TABLE exits(pattern INT,seq INT,side INT,PRIMARY KEY(pattern,seq)) WITHOUT ROWID;
+-- Other names of a stop, from the feed's translations.txt ("ZUIDSTATION" for "GARE DU MIDI"), for search.
+-- Added within format 2: apps that don't know the table ignore it.
+CREATE TABLE aliases(alias TEXT NOT NULL,name TEXT NOT NULL,PRIMARY KEY(alias,name)) WITHOUT ROWID;
