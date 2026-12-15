@@ -1,43 +1,43 @@
 {
   "version": 1,
-  "built": "2026-12-15T20:07:39Z",
+  "built": "2026-12-15T22:58:33Z",
   "window": {
     "start": "2026-12-15",
     "end": "2027-01-03"
   },
-  "totalBytes": 55087795,
+  "totalBytes": 54788285,
   "operators": [
     {
-      "bytes": 31041615,
+      "bytes": 30688194,
       "counts": {
-        "patterns": 45691,
+        "patterns": 45104,
         "routes": 2059,
-        "shapes": 7566,
-        "stops": 25355,
-        "trips": 282305
+        "shapes": 7471,
+        "stops": 25345,
+        "trips": 287901
       },
-      "file": "delijn-d0c4f241d6dd.sqlite.gz",
+      "file": "delijn-79bf8d43c815.sqlite.gz",
       "format": 2,
       "id": "delijn",
       "measured": {
-        "fullSqliteBytes": 259866624,
-        "gtfsBytes": 173803384
+        "fullSqliteBytes": 252993536,
+        "gtfsBytes": 171480731
       },
       "name": "De Lijn",
-      "sha256": "d0c4f241d6ddfe0d766aceb18fb64e8a18627d313355414f075749395f8bcde5",
+      "sha256": "79bf8d43c815d344634b55475bc3310fedaaaf9b238b8d87ce2fc1f6f23ce4eb",
       "source": {
         "attribution": "De Lijn via Belgian Mobility open data",
-        "etag": "\"0x8DF598B45914F24\"",
-        "lastDay": "2027-02-21",
+        "etag": "\"0x8DF5A53607DE73D\"",
+        "lastDay": "2027-02-22",
         "licence": "CC BY 4.0",
-        "sha256": "e3cacc5bf2533b5296681c24233b2be0eb97cda047c167b41e2b4949970c9a69",
+        "sha256": "64a5f4ac7e23299ad79589efff8805ef8116c74f5790a6642f70f126114ea1a9",
         "url": "https://api-management-discovery-production.azure-api.net/api/gtfs/feed/delijn/static"
       },
-      "sqliteBytes": 78098432,
-      "sqliteSha256": "5e2b5f56162910524f60eb353a2bfdbb6107a562fa4c1553a203ebff41f3ae0b",
+      "sqliteBytes": 77332480,
+      "sqliteSha256": "cea9e8f152c9fceb7dace039784de5477301ca0be7a66aeb99d5864e43675880",
       "window": {
-        "end": "2027-01-10",
-        "start": "2026-12-14"
+        "end": "2027-01-11",
+        "start": "2026-12-15"
       }
     },
     {
@@ -108,36 +108,36 @@
       }
     },
     {
-      "bytes": 13436821,
+      "bytes": 13490732,
       "counts": {
-        "patterns": 14955,
+        "patterns": 14997,
         "routes": 847,
-        "shapes": 5952,
+        "shapes": 5958,
         "stops": 30869,
-        "trips": 164558
+        "trips": 168063
       },
-      "file": "tec-88e26d28c98c.sqlite.gz",
+      "file": "tec-edb00f86d829.sqlite.gz",
       "format": 2,
       "id": "tec",
       "measured": {
-        "fullSqliteBytes": 173449216,
-        "gtfsBytes": 91672009
+        "fullSqliteBytes": 178053120,
+        "gtfsBytes": 95717074
       },
       "name": "TEC",
-      "sha256": "88e26d28c98c8028c2ae9335ddead0dee72bfada9964ffbdde7c3c976540f260",
+      "sha256": "edb00f86d8295dfe826bfa07de9d93b90ef10fb85c045aace73aade68d61bbbe",
       "source": {
         "attribution": "TEC via Belgian Mobility open data",
-        "etag": "\"0x8DF599163556232\"",
-        "lastDay": "2027-03-11",
+        "etag": "\"0x8DF5A5A94CE78E6\"",
+        "lastDay": "2027-03-14",
         "licence": "CC BY 4.0",
-        "sha256": "514054f8820645b3adbcaf91e6150ec81400afa796a6bec20fdad15cbb4a95db",
+        "sha256": "de2b37937903f04cf77e94dc9f4c5a206d48b8c3c268e44c44fabdd3462fbcf9",
         "url": "https://api-management-discovery-production.azure-api.net/api/gtfs/feed/tec/static"
       },
-      "sqliteBytes": 31584256,
-      "sqliteSha256": "6f94aac3ca90b37f3ec9fe2e09d7cd3f25a42e9177c189d93cfac3be8cd01ed4",
+      "sqliteBytes": 31760384,
+      "sqliteSha256": "9b25b107c842b067cb3ec0bae421afb7a4a4462afddb594c9b418bb49199282b",
       "window": {
-        "end": "2027-01-10",
-        "start": "2026-12-14"
+        "end": "2027-01-11",
+        "start": "2026-12-15"
       }
     }
   ]
