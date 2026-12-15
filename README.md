@@ -33,5 +33,6 @@ with `.cache/<operator>.zip` the GTFS feeds from Belgian Mobility open data.
 
 - Timetables: De Lijn, NMBS/SNCB, MIVB/STIB and TEC via
   Belgian Mobility open data, CC BY 4.0.
-- Railway tracks (`rail.bin`) and exit sides (`platform_sides.json`):
+- Railway tracks (`rail.bin`: Belgium, and the main lines just across its borders,
+  from `tools/rail_border.py`) and exit sides (`platform_sides.json`):
   © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
