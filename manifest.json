@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "built": "2026-12-14T13:04:57Z",
+  "built": "2026-12-15T20:07:39Z",
   "window": {
-    "start": "2026-12-14",
+    "start": "2026-12-15",
     "end": "2027-01-03"
   },
-  "totalBytes": 55195049,
+  "totalBytes": 55087795,
   "operators": [
     {
       "bytes": 31041615,
@@ -41,36 +41,36 @@
       }
     },
     {
-      "bytes": 6487121,
+      "bytes": 6379867,
       "counts": {
-        "patterns": 7055,
-        "routes": 490,
-        "shapes": 5630,
-        "stops": 1819,
-        "trips": 14621
+        "patterns": 6561,
+        "routes": 496,
+        "shapes": 5363,
+        "stops": 1833,
+        "trips": 13042
       },
-      "file": "nmbssncb-fe7e8868b13c.sqlite.gz",
+      "file": "nmbssncb-0ba0ce45657b.sqlite.gz",
       "format": 2,
       "id": "nmbssncb",
       "measured": {
-        "fullSqliteBytes": 115331072,
-        "gtfsBytes": 8340153
+        "fullSqliteBytes": 112504832,
+        "gtfsBytes": 8021934
       },
       "name": "NMBS/SNCB",
-      "sha256": "fe7e8868b13c224c84de674691c5b3f0848d0749de012325d196ae420aff0c9d",
+      "sha256": "0ba0ce45657b01b1fca88817a5aa7eeedc308bb785716c63f7ec7954bb5bf846",
       "source": {
         "attribution": "NMBS/SNCB via Belgian Mobility open data",
-        "etag": "\"0x8DF5976E99BE540\"",
+        "etag": "\"0x8DF5A40771D9E99\"",
         "lastDay": "2027-09-30",
         "licence": "CC BY 4.0",
-        "sha256": "46cdfba29ba73b153eaba0876cb1ba98362c25fa7002ab1cd77aa165ce3b6353",
+        "sha256": "f717f264f848ef6f33baf6cd9548756a69b9e279c94d2131edc5804139078d2e",
         "url": "https://api-management-discovery-production.azure-api.net/api/gtfs/feed/nmbssncb/static"
       },
-      "sqliteBytes": 16412672,
-      "sqliteSha256": "00baa43c09b4e9a1b9ff5ab3630991c297397a4eb07a8b34c657996347c4e460",
+      "sqliteBytes": 15867904,
+      "sqliteSha256": "fd7033c1400b1a2276da0651c534e2aa9307590f47ab2767ccfe17c9da7a36d3",
       "window": {
-        "end": "2027-01-10",
-        "start": "2026-12-14"
+        "end": "2027-01-11",
+        "start": "2026-12-15"
       },
       "platformSides": "2b778ecc2f2c9504ff2d52e0f67889bf91e8ef8ec36c714ffb60394e3efd933e"
     },
