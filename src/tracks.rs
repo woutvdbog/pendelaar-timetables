@@ -168,8 +168,8 @@ pub fn match_stops(stops: &[Value]) -> Value {
     json!({"tracks":matched,"gaps":gaps})
 }
 #[test]
-fn tielt() {
-    let s = GRAPH.route([3.330341, 50.990842], [3.534432, 50.978258]);
+fn brugge_gent() {
+    let s = GRAPH.route([3.21673, 51.19723], [3.7106, 51.0357]);
     assert!(s.len() > 20);
-    assert!(GRAPH.route([0., 0.], [3.534432, 50.978258]).is_empty());
+    assert!(GRAPH.route([0., 0.], [3.7106, 51.0357]).is_empty());
 }
