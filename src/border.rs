@@ -204,6 +204,45 @@ pub fn long_distance(agency: &str) -> bool {
     ["flixbus", "fernverkehr", "blablacar"].iter().any(|w| a.contains(w))
 }
 
+/// Who runs a line: its agency, or the feed's only one when the line names none.
+pub fn line_operator(agency_id: &str, agencies: &HashMap<String, String>) -> Option<String> {
+    match agencies.get(agency_id) {
+        Some(n) => Some(n.clone()),
+        None if agencies.len() == 1 => agencies.values().next().cloned(),
+        None => None,
+    }
+}
+
+/// An operator as its buses and stops name it: "RGTR", not "Régime Général des Transports Routiers".
+pub fn shown_name(raw: &str) -> String {
+    // A code some German feeds put first ("8003A5 DB Regio AG NRW").
+    let raw = match raw.split_once(' ') {
+        Some((code, rest)) if code.len() == 6 && code.chars().all(|c| c.is_ascii_hexdigit()) && code.chars().any(|c| c.is_ascii_digit()) => rest,
+        _ => raw,
+    };
+    let known = [
+        ("Aachener Straßenbahn", "ASEAG"),
+        ("Régime Général des Transports Routiers", "RGTR"),
+        ("Société Nationale des Chemins de Fer Luxembourgeois", "CFL"),
+        ("Chemins de Fer Luxembourgeois", "CFL"),
+        ("ILEVIA", "Ilévia"),
+        ("stibus", "Stibus"),
+        ("DB Regio AG NRW", "DB Regio NRW"),
+        ("AVV Handeingabe", "AVV"),
+    ];
+    known.iter().find(|(k, _)| k.eq_ignore_ascii_case(raw)).map(|(_, v)| v.to_string()).unwrap_or_else(|| raw.to_string())
+}
+
+/// Writes who runs each line into the finished file (table operators: route, name), for the lines in it.
+pub fn label(db: &rusqlite::Connection, lines: &[(String, String)]) -> Res<()> {
+    db.execute_batch("CREATE TABLE IF NOT EXISTS operators(route TEXT PRIMARY KEY, name TEXT NOT NULL) WITHOUT ROWID")?;
+    let mut ins = db.prepare("INSERT OR REPLACE INTO operators SELECT id, ?2 FROM routes WHERE id=?1")?;
+    for (route, name) in lines {
+        ins.execute([route, name])?;
+    }
+    Ok(())
+}
+
 /// Whether a line's stops come near the border (`near`: the strip of NEAR_M).
 pub fn comes_near(near: &Strip, stops: &[(f64, f64)]) -> bool {
     stops.iter().any(|&(y, x)| near.has(y, x))
@@ -309,12 +348,16 @@ struct Trip {
 }
 struct Feed {
     src: &'static str,
+    /// Who runs each line (route id → agency name).
+    runs: HashMap<String, String>,
     stops: Vec<Stop>,
     trips: Vec<Trip>,
 }
 
 pub struct Built {
     pub sources: Vec<(&'static str, usize)>,
+    /// Who runs each line, for label().
+    pub operators: Vec<(String, String)>,
     pub trips: usize,
     pub calls: usize,
     pub twice: usize,
@@ -337,23 +380,24 @@ fn read_feed(src: &'static str, path: &Path, strip: &Strip, near: &Strip) -> Res
         stops.push(Stop { id: a[0].to_string(), name: tidy(a[1]), y, x });
         Ok(())
     })?;
-    // The lines of long-distance coaches and trains, left out.
-    let mut far = HashSet::<String>::new();
+    // Who runs each line; the lines of long-distance coaches and trains are left out.
+    let mut agencies = HashMap::<String, String>::new();
     each(&mut z, "agency", &["agency_id", "agency_name"], |a| {
-        if long_distance(a[1]) {
-            far.insert(a[0].to_string());
-        }
+        agencies.insert(a[0].to_string(), a[1].to_string());
         Ok(())
     })?;
     let mut far_lines = HashSet::<String>::new();
-    if !far.is_empty() {
-        each(&mut z, "routes", &["route_id", "agency_id"], |a| {
-            if far.contains(a[1]) {
+    let mut runs = HashMap::<String, String>::new();
+    each(&mut z, "routes", &["route_id", "agency_id"], |a| {
+        if let Some(name) = line_operator(a[1], &agencies) {
+            if long_distance(&name) {
                 far_lines.insert(a[0].to_string());
+            } else {
+                runs.insert(a[0].to_string(), shown_name(&name));
             }
-            Ok(())
-        })?;
-    }
+        }
+        Ok(())
+    })?;
     let mut trips = Vec::new();
     let mut trip_ix = HashMap::<String, u32>::new();
     each(&mut z, "trips", &["trip_id", "route_id", "service_id", "trip_headsign", "shape_id", "direction_id"], |a| {
@@ -429,7 +473,7 @@ fn read_feed(src: &'static str, path: &Path, strip: &Strip, near: &Strip) -> Res
         .map(|t| t.route.clone())
         .collect();
     kept.retain(|t| lines.contains(&t.route));
-    Ok(Feed { src, stops, trips: kept })
+    Ok(Feed { src, runs, stops, trips: kept })
 }
 
 /// Leaves out the stretches a Belgian operator already lists: returns how many trips lost a stretch.
@@ -564,6 +608,7 @@ pub fn build(input: &Path, out: &Path) -> Res<Built> {
 
     let (mut stops, mut routes, mut trips, mut times, mut cal, mut dates, mut shapes) = (vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
     let mut sources = vec![];
+    let mut operators = vec![];
     let (mut n_trips, mut n_calls) = (0, 0);
     for feed in &feeds {
         let p = |id: &str| format!("{}:{id}", feed.src);
@@ -581,6 +626,9 @@ pub fn build(input: &Path, out: &Path) -> Res<Built> {
             modes.insert(a[0].to_string(), mode);
             let short = if a[1].is_empty() { a[2] } else { a[1] };
             routes.push(vec![p(a[0]), "border".into(), short.into(), a[2].into(), mode.to_string(), a[4].into()]);
+            if let Some(name) = feed.runs.get(a[0]) {
+                operators.push((p(a[0]), name.clone()));
+            }
             Ok(())
         })?;
         each(
@@ -692,7 +740,7 @@ pub fn build(input: &Path, out: &Path) -> Res<Built> {
         w.write_all(&bytes)?;
     }
     w.finish()?;
-    Ok(Built { sources, trips: n_trips, calls: n_calls, twice })
+    Ok(Built { sources, operators, trips: n_trips, calls: n_calls, twice })
 }
 
 /// What the published file was built from: each source's SHA-256 ("-" when it was missing), in one
@@ -746,6 +794,44 @@ mod tests {
         for a in ["ASEAG", "DB Regio NRW", "RGTR", "Ilévia", "Fluo Grand Est 08"] {
             assert!(!long_distance(a), "{a}");
         }
+    }
+
+    #[test]
+    fn a_line_is_run_by_its_agency_or_the_feeds_only_one() {
+        let two: HashMap<String, String> = [("a".into(), "ASEAG".into()), ("b".into(), "DB Regio NRW".into())].into();
+        assert_eq!(line_operator("b", &two).as_deref(), Some("DB Regio NRW"));
+        assert_eq!(line_operator("", &two), None);
+        let one: HashMap<String, String> = [("x".into(), "Ilévia".into())].into();
+        assert_eq!(line_operator("", &one).as_deref(), Some("Ilévia"));
+    }
+
+    #[test]
+    fn operators_go_by_the_name_on_their_buses() {
+        for (raw, shown) in [
+            ("Aachener Straßenbahn", "ASEAG"),
+            ("Régime Général des Transports Routiers", "RGTR"),
+            ("Société Nationale des Chemins de Fer Luxembourgeois", "CFL"),
+            ("Chemins de Fer Luxembourgeois", "CFL"),
+            ("ILEVIA", "Ilévia"),
+            ("stibus", "Stibus"),
+            ("8003A5 DB Regio AG NRW", "DB Regio NRW"),
+            ("DB Regio AG NRW", "DB Regio NRW"),
+            ("AVV Handeingabe", "AVV"),
+            ("Fluo Grand Est 08", "Fluo Grand Est 08"),
+            ("TICE", "TICE"),
+        ] {
+            assert_eq!(shown_name(raw), shown, "{raw}");
+        }
+    }
+
+    #[test]
+    fn the_file_says_who_runs_each_line() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE routes(id TEXT PRIMARY KEY,num TEXT,name TEXT,mode INT,color TEXT); INSERT INTO routes VALUES('de-nv:1','3B','',3,'');").unwrap();
+        label(&db, &[("de-nv:1".into(), "ASEAG".into()), ("de-nv:gone".into(), "X".into())]).unwrap();
+        let rows: Vec<(String, String)> =
+            db.prepare("SELECT route,name FROM operators").unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(|r| r.unwrap()).collect();
+        assert_eq!(rows, vec![("de-nv:1".to_string(), "ASEAG".to_string())]);
     }
 
     #[test]

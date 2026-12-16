@@ -516,12 +516,14 @@ fn main() -> Res<()> {
     for op in &a.ops {
         let name = OPERATORS.iter().find(|o| o.0 == op).ok_or(format!("unknown operator {op}"))?.1;
         let mut zip = a.input.join(format!("{op}.zip"));
+        let mut runs = vec![];
         // Across the border: not one operator's feed but a strip of several, cut out here (see border.rs).
         if op == "border" {
             zip = a.out.join("work").join("border.zip");
             let b = border::build(&a.input, &zip)?;
             let per: Vec<String> = b.sources.iter().map(|(s, n)| format!("{s} {n}")).collect();
             eprintln!("  {op}: {} trips, {} calls ({}); {} listed by a Belgian operator too, cut", b.trips, b.calls, per.join(", "), b.twice);
+            runs = b.operators;
         }
         let etag = fs::read_to_string(a.input.join(format!("{op}.etag"))).unwrap_or_default().trim().to_string();
         let full = a.out.join("work").join(format!("{op}.full.sqlite"));
@@ -543,6 +545,12 @@ fn main() -> Res<()> {
         let imported = t.elapsed();
         let db = a.out.join(format!("{op}.sqlite"));
         let s = compact(&full, &db, op, &etag, &a, &feed)?;
+        // Across the border: who runs each line (ASEAG, RGTR, Ilévia…), shown with it in the app.
+        if !runs.is_empty() {
+            let c = Connection::open(&db)?;
+            border::label(&c, &runs)?;
+            c.execute_batch("VACUUM")?;
+        }
         let gz = a.out.join(format!("{op}.sqlite.gz"));
         gzip(&db, &gz)?;
         let (zip_bytes, full_bytes, db_bytes, gz_bytes) = (
