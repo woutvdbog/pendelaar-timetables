@@ -43,6 +43,10 @@ jobs:
             ls -l ".cache/$op.zip"
             sleep 7 # the provider allows 10 requests a minute
           done
+          # The ICE and Eurostar through Belgium, folded into NMBS's file (src/intl.rs). Weekly at the
+          # source; without it tonight, NMBS's file is built (or kept) without them.
+          curl -sSfL --retry 3 --retry-delay 20 -A "pendelaar-pipeline" -o .cache/intl.zip https://download.gtfs.de/germany/fv_free/latest.zip || rm -f .cache/intl.zip
+          ls -l .cache/intl.zip || true
 
       - name: Previous release
         run: |
@@ -77,7 +81,7 @@ jobs:
         if: steps.plan.outputs.ops != ''
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --latest --title "Timetables" --notes "Daily timetables for the Pendelaar app. Sources: De Lijn, NMBS/SNCB, MIVB/STIB and TEC via Belgian Mobility open data (CC BY 4.0); exit sides © OpenStreetMap contributors (ODbL)."
+            gh release create "$TAG" --latest --title "Timetables" --notes "Daily timetables for the Pendelaar app. Sources: De Lijn, NMBS/SNCB, MIVB/STIB and TEC via Belgian Mobility open data (CC BY 4.0); ICE and Eurostar: GTFS.DE, data by DELFI e.V. (CC BY 4.0); exit sides © OpenStreetMap contributors (ODbL)."
           fi
           # Data files first, the manifest last: a phone never sees a manifest whose files aren't there.
           gh release upload "$TAG" out/*.sqlite.gz --clobber
