@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "built": "2026-12-16T14:16:46Z",
+  "built": "2026-12-16T18:30:59Z",
   "window": {
     "start": "2026-12-16",
     "end": "2027-01-03"
   },
-  "totalBytes": 54389736,
+  "totalBytes": 59605558,
   "operators": [
     {
       "bytes": 30494699,
@@ -141,6 +141,48 @@
       },
       "sqliteBytes": 31768576,
       "sqliteSha256": "030aa2f10b45784157d8daeb1a6883361f0b77cc1ba46c2a86cd6dfb0791edb0",
+      "window": {
+        "end": "2027-01-12",
+        "start": "2026-12-16"
+      }
+    },
+    {
+      "bytes": 5215822,
+      "counts": {
+        "patterns": 9812,
+        "routes": 647,
+        "shapes": 1357,
+        "stops": 8756,
+        "trips": 44558
+      },
+      "file": "border-1aa6e61dc674.sqlite.gz",
+      "format": 2,
+      "id": "border",
+      "measured": {
+        "fullSqliteBytes": 56688640,
+        "gtfsBytes": 141520287
+      },
+      "name": "Over de grens",
+      "sha256": "1aa6e61dc674ffd3c88306c265cb5ea119aea896f0cd0870092c44ee9a7ee0e3",
+      "source": {
+        "attribution": "Across the border: GTFS.DE, data by DELFI e.V. (CC BY 4.0); Administration des transports publics, Luxembourg (CC BY 4.0); Il\u00e9via, Fluo Grand Est, Stibus, Transvilles and TGL via transport.data.gouv.fr (Licence Ouverte 2.0)",
+        "etag": "",
+        "lastDay": "2027-08-31",
+        "licence": "CC BY 4.0; Licence Ouverte 2.0",
+        "sha256": "392126a29dd960611c03ef93d4e9d4a299409ffee870376946cd29c3c78464d8",
+        "url": [
+          "https://download.gtfs.de/germany/nv_free/latest.zip",
+          "https://download.gtfs.de/germany/rv_free/latest.zip",
+          "https://data.public.lu/en/datasets/horaires-et-arrets-des-transport-publics-gtfs/",
+          "https://media.ilevia.fr/opendata/gtfs.zip",
+          "https://transport.data.gouv.fr/resources/83635/download",
+          "https://transport.data.gouv.fr/resources/84240/download",
+          "https://www.data.gouv.fr/api/1/datasets/r/982e0826-4118-42d9-9b73-c3d3b455cd4f",
+          "https://www.data.gouv.fr/api/1/datasets/r/4f11e16d-e326-44fe-b18a-d83e7d041806"
+        ]
+      },
+      "sqliteBytes": 13463552,
+      "sqliteSha256": "3ae3f25ea3ae14856c83aa9696a961884e11e6696f0dd7fd40f2eccf0b899498",
       "window": {
         "end": "2027-01-12",
         "start": "2026-12-16"
