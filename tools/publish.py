@@ -17,7 +17,10 @@ manifest can still finish its download while the release is being updated.
 
 import argparse, datetime, hashlib, json, os, shutil, sys
 
-OPERATORS = ['delijn', 'nmbssncb', 'stibmivb', 'tec']
+OPERATORS = ['delijn', 'nmbssncb', 'stibmivb', 'tec', 'border']
+# Across the border: cut from these feeds, .cache/border-<id>.zip, in src/border.rs's order.
+BORDER = 'border'
+BORDER_SOURCES = ['de-nv', 'de-rv', 'lu', 'ilevia', 'fluo', 'stibus', 'transvilles', 'tgl']
 SIDES_FOR = 'nmbssncb'  # the operator whose file includes the exit sides
 EXTRA_FOR = 'nmbssncb'  # the operator whose file includes the ICE and Eurostar (intl.zip, from gtfs.de)
 REFRESH_DAYS = 14  # rebuild when fewer days than this are left
@@ -47,6 +50,24 @@ def extra_changed(entry, cache):
     return (entry.get('extra') or {}).get('sha256') != sha256(path)
 
 
+def border_sha(cache):
+    """Of all the feeds across the border together, as src/border.rs's sources_sha(); None when one
+    did not come in tonight: the file is not rebuilt with a source missing."""
+    lines = ''
+    for s in BORDER_SOURCES:
+        path = os.path.join(cache, f'border-{s}.zip')
+        if not os.path.exists(path):
+            return None
+        lines += f'{s}:{sha256(path)}\n'
+    return hashlib.sha256(lines.encode()).hexdigest()
+
+
+def source_sha(op, cache):
+    if op == BORDER:
+        return border_sha(cache)
+    return sha256(os.path.join(cache, f'{op}.zip'))
+
+
 def load(path):
     try:
         with open(path) as f:
@@ -63,11 +84,14 @@ def plan(a):
     for op in OPERATORS:
         e = entries.get(op)
         why = None
+        if op == BORDER and border_sha(a.cache) is None:
+            print(f'{op}: a source did not come in, {"kept" if e else "not published yet"}', file=sys.stderr)
+            continue
         if not e:
             why = 'not published yet'
         elif e.get('format') != 2:
             why = 'old format'
-        elif e['source'].get('sha256') != sha256(os.path.join(a.cache, f'{op}.zip')):
+        elif e['source'].get('sha256') != source_sha(op, a.cache):
             why = 'new timetable at the source'
         elif op == SIDES_FOR and e.get('platformSides') != sides_sha():
             why = 'exit sides changed'
@@ -107,6 +131,9 @@ def merge(a):
             e = dict(kept[op])
             e.setdefault('window', prev['window'])
             shutil.copyfile(os.path.join(a.prev, e['file']), os.path.join(a.out, e['file']))
+        elif op == BORDER:
+            print(f'{op}: neither built nor in the previous release, left out', file=sys.stderr)
+            continue
         else:
             sys.exit(f'{op}: neither built nor in the previous release')
         if sha256(os.path.join(a.out, e['file'])) != e['sha256']:
