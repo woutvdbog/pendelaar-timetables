@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "built": "2026-12-15T22:58:33Z",
+  "built": "2026-12-16T01:03:13Z",
   "window": {
-    "start": "2026-12-15",
+    "start": "2026-12-16",
     "end": "2027-01-03"
   },
-  "totalBytes": 54788285,
+  "totalBytes": 54543631,
   "operators": [
     {
       "bytes": 30688194,
@@ -41,36 +41,42 @@
       }
     },
     {
-      "bytes": 6379867,
+      "bytes": 6135213,
       "counts": {
-        "patterns": 6561,
-        "routes": 496,
-        "shapes": 5363,
-        "stops": 1833,
-        "trips": 13042
+        "patterns": 6305,
+        "routes": 490,
+        "shapes": 5113,
+        "stops": 1824,
+        "trips": 12268
       },
-      "file": "nmbssncb-0ba0ce45657b.sqlite.gz",
+      "extra": {
+        "attribution": "ICE and Eurostar: GTFS.DE, data by DELFI e.V.",
+        "licence": "CC BY 4.0",
+        "sha256": "23cc700958b7ae2e00a6943c2496f71a3b30ccfba02daec91c52a3e65779bfbe",
+        "url": "https://download.gtfs.de/germany/fv_free/latest.zip"
+      },
+      "file": "nmbssncb-a9ac51b3a468.sqlite.gz",
       "format": 2,
       "id": "nmbssncb",
       "measured": {
-        "fullSqliteBytes": 112504832,
-        "gtfsBytes": 8021934
+        "fullSqliteBytes": 105410560,
+        "gtfsBytes": 7621749
       },
       "name": "NMBS/SNCB",
-      "sha256": "0ba0ce45657b01b1fca88817a5aa7eeedc308bb785716c63f7ec7954bb5bf846",
+      "sha256": "a9ac51b3a4685b6e42c6b16326555100f2fa0eae7f3a7b0cfa2f1cc89057a0c5",
       "source": {
         "attribution": "NMBS/SNCB via Belgian Mobility open data",
-        "etag": "\"0x8DF5A40771D9E99\"",
+        "etag": "\"0x8DF5B09A4F03136\"",
         "lastDay": "2027-09-30",
         "licence": "CC BY 4.0",
-        "sha256": "f717f264f848ef6f33baf6cd9548756a69b9e279c94d2131edc5804139078d2e",
+        "sha256": "d56346c91eb2e7829b852c0b2a8d3cf4e605a16456ef65e17ef4a565a0011807",
         "url": "https://api-management-discovery-production.azure-api.net/api/gtfs/feed/nmbssncb/static"
       },
-      "sqliteBytes": 15867904,
-      "sqliteSha256": "fd7033c1400b1a2276da0651c534e2aa9307590f47ab2767ccfe17c9da7a36d3",
+      "sqliteBytes": 15183872,
+      "sqliteSha256": "310ef0f66c37fa7001fee157555e9b028ed136b53aaffda7fff37c8f71f56e05",
       "window": {
-        "end": "2027-01-11",
-        "start": "2026-12-15"
+        "end": "2027-01-12",
+        "start": "2026-12-16"
       },
       "platformSides": "2b778ecc2f2c9504ff2d52e0f67889bf91e8ef8ec36c714ffb60394e3efd933e"
     },
