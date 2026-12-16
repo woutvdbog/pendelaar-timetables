@@ -61,14 +61,30 @@ impl Graph {
         }
         g
     }
+    /// Track points near `p` with their endpoint penalty (metres off the track). Some stations abroad
+    /// have only rough positions in the timetable (to the minute of arc: Lille Flandres, Ascq, Capellen,
+    /// Clervaux lie 400-800 m from any track): with nothing within 220 m, the nearest track within 800 m,
+    /// its penalty counted from the nearest point, so the rough position doesn't fail the detour bound.
     fn candidates(&self, p: Point) -> Vec<(u32, usize)> {
+        let near = self.around(p, 1, 220);
+        if !near.is_empty() {
+            return near;
+        }
+        let mut far = self.around(p, 4, 800);
+        let nearest = far.first().map_or(0, |c| c.0);
+        for c in &mut far {
+            c.0 -= nearest
+        }
+        far
+    }
+    fn around(&self, p: Point, cells: i32, max: u32) -> Vec<(u32, usize)> {
         let (x, y) = xy(p);
         let mut a = vec![];
-        for i in x / 256 - 1..=x / 256 + 1 {
-            for j in y / 256 - 1..=y / 256 + 1 {
+        for i in x / 256 - cells..=x / 256 + cells {
+            for j in y / 256 - cells..=y / 256 + cells {
                 for &v in self.cells.get(&(i, j)).into_iter().flatten() {
                     let d = meters(self.points[v], p);
-                    if d <= 220 {
+                    if d <= max {
                         a.push((d, v))
                     }
                 }
@@ -172,4 +188,14 @@ fn brugge_gent() {
     let s = GRAPH.route([3.21673, 51.19723], [3.7106, 51.0357]);
     assert!(s.len() > 20);
     assert!(GRAPH.route([0., 0.], [3.7106, 51.0357]).is_empty());
+}
+#[test]
+fn abroad() {
+    // Track across the border: Mouscron to Tourcoing and on to Lille.
+    assert!(GRAPH.route([3.2341, 50.7417], [3.1681, 50.7166]).len() > 10);
+    // Stations with rough positions in the NMBS timetable, 400-600 m off the track.
+    assert!(GRAPH.route([3.1275, 50.6242], [3.0667, 50.6333]).len() > 10); // Pont de Bois - Lille Flandres
+    assert!(GRAPH.route([3.1089, 50.6269], [3.0991, 50.6205]).len() > 2); // Hellemmes - Lezennes
+    assert!(GRAPH.route([6.1061, 49.7489], [6.1042, 49.8475]).len() > 10); // Mersch - Ettelbruck
+    assert!(GRAPH.route([5.9908, 49.645], [6.0201, 49.6259]).len() > 2); // Capellen - Mamer
 }

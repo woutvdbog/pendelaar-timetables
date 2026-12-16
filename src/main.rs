@@ -87,6 +87,10 @@ struct Stats {
     shapes: i64,
     rail_matched: i64,
     rail_gaps: i64,
+    /// The last day in the window with any service: the window's real end when the timetable stops sooner.
+    last: NaiveDate,
+    /// The last day the operator's own timetable runs.
+    feed_end: NaiveDate,
 }
 
 // Approximate language border, west to east: stations north of it are in Flanders.
@@ -152,6 +156,139 @@ fn localise_names(db: &Connection, zip: &Path) -> Res<usize> {
     Ok(renamed.len())
 }
 
+/// Train numbers by trip_id, from trips.txt's trip_short_name: NMBS's "2843" for IC 2843, which live data uses.
+fn train_numbers(db: &Connection, zip: &Path) -> Res<usize> {
+    db.execute_batch("CREATE TEMP TABLE tnum(code TEXT PRIMARY KEY,num INT) WITHOUT ROWID")?;
+    let mut archive = zip::ZipArchive::new(fs::File::open(zip)?)?;
+    let mut rd = csv::Reader::from_reader(archive.by_name("trips.txt")?);
+    let h = rd.headers()?.clone();
+    let (Some(id), Some(short)) = (h.iter().position(|c| c == "trip_id"), h.iter().position(|c| c == "trip_short_name")) else {
+        return Ok(0);
+    };
+    let mut put = db.prepare("INSERT OR IGNORE INTO tnum VALUES(?1,?2)")?;
+    let mut n = 0;
+    for r in rd.records() {
+        let r = r?;
+        if let Ok(num) = r[short].trim().parse::<i64>() {
+            n += put.execute(params![&r[id], num])?;
+        }
+    }
+    Ok(n)
+}
+
+/// NMBS's minimum change times (transfers.txt, all of type 2) into `stations` and `changes`; see
+/// schema.sql. Stop codes look like `gs:nmbssncb:8892007` (a station) or `gs:nmbssncb:8892007_10`
+/// (its platform 10). Run after the stops and the `tnum` train numbers are in.
+fn change_rules(db: &Connection, zip: &Path) -> Res<usize> {
+    let station = |code: &str| -> Option<i64> { code.strip_prefix("gs:nmbssncb:")?.split('_').next()?.parse().ok() };
+    let mut codes = HashMap::<String, i64>::new();
+    {
+        let mut q = db.prepare("SELECT s.id,s.code FROM src.stops s JOIN stops m ON m.id=s.id")?;
+        let mut put = db.prepare("INSERT INTO stations VALUES(?1,?2)")?;
+        let mut rows = q.query([])?;
+        while let Some(r) = rows.next()? {
+            let (id, code): (i64, String) = (r.get(0)?, r.get(1)?);
+            if let Some(st) = station(&code) {
+                put.execute(params![id, st])?;
+            }
+            codes.insert(code, id);
+        }
+    }
+    let mut archive = zip::ZipArchive::new(fs::File::open(zip)?)?;
+    let Ok(file) = archive.by_name("transfers.txt") else { return Ok(0) };
+    let mut rd = csv::Reader::from_reader(file);
+    let h = rd.headers()?.clone();
+    let col = |n: &str| h.iter().position(|c| c == n);
+    let (Some(fs_), Some(ts), Some(ty), Some(mt)) = (col("from_stop_id"), col("to_stop_id"), col("transfer_type"), col("min_transfer_time")) else {
+        return Ok(0);
+    };
+    let (ft, tt) = (col("from_trip_id"), col("to_trip_id"));
+    let mut num = db.prepare("SELECT num FROM tnum WHERE code=?1")?;
+    let mut num_of = |trip: &str| -> Option<i64> { num.query_row([trip], |r| r.get(0)).ok() };
+    let mut put = db.prepare("INSERT INTO changes VALUES(?1,?2,?3,?4,?5,?6,?7)")?;
+    let mut n = 0;
+    for r in rd.records() {
+        let r = r?;
+        if &r[ty] != "2" {
+            continue;
+        }
+        let (Some(a), Some(b), Ok(min)) = (station(&r[fs_]), station(&r[ts]), r[mt].trim().parse::<i64>()) else { continue };
+        // A platform: only when the rule names one, and only if trains still stop there.
+        let platform = |code: &str| -> Result<Option<i64>, ()> {
+            if !code.contains('_') {
+                return Ok(None);
+            }
+            codes.get(code).map(|&id| Some(id)).ok_or(())
+        };
+        let (Ok(fp), Ok(tp)) = (platform(&r[fs_]), platform(&r[ts])) else { continue };
+        let trip = |c: Option<usize>| c.map(|i| r[i].trim().to_string()).filter(|s| !s.is_empty());
+        let (fn_, tn) = (trip(ft), trip(tt));
+        let fnum = match &fn_ {
+            Some(t) => match num_of(t) {
+                Some(x) => Some(x),
+                None => continue,
+            },
+            None => None,
+        };
+        let tnum = match &tn {
+            Some(t) => match num_of(t) {
+                Some(x) => Some(x),
+                None => continue,
+            },
+            None => None,
+        };
+        n += put.execute(params![a, b, fp, tp, fnum, tnum, min])?;
+    }
+    // The same rule once: per-trip rules repeat for every day a train runs.
+    db.execute_batch(
+        "CREATE TEMP TABLE ch AS SELECT DISTINCT * FROM changes; DELETE FROM changes; INSERT INTO changes SELECT * FROM ch; DROP TABLE ch;
+         CREATE INDEX changes_at ON changes(from_station,to_station);",
+    )?;
+    Ok(n)
+}
+
+/// The other names a stop goes by, from translations.txt: "ZUIDSTATION" for STIB's "GARE DU MIDI",
+/// "Gand-Saint-Pierre" for "Gent-Sint-Pieters". Search looks them up too. Run after localise_names.
+fn keep_aliases(db: &Connection, zip: &Path) -> Res<usize> {
+    let mut archive = zip::ZipArchive::new(fs::File::open(zip)?)?;
+    let Ok(file) = archive.by_name("translations.txt") else { return Ok(0) };
+    let mut rd = csv::Reader::from_reader(file);
+    let h = rd.headers()?.clone();
+    let col = |n: &str| h.iter().position(|c| c == n);
+    let (Some(t), Some(f), Some(v), Some(tr)) = (col("table_name"), col("field_name"), col("field_value"), col("translation")) else {
+        return Ok(0);
+    };
+    // Every spelling of one stop name, in one group.
+    let mut groups: Vec<Vec<String>> = vec![];
+    let mut group_of = HashMap::<String, usize>::new();
+    for r in rd.records() {
+        let r = r?;
+        if &r[t] != "stops" || &r[f] != "stop_name" || r[v].is_empty() || r[tr].is_empty() {
+            continue;
+        }
+        let g = *group_of.entry(r[v].to_string()).or_insert_with(|| {
+            groups.push(vec![r[v].to_string()]);
+            groups.len() - 1
+        });
+        if !groups[g].contains(&r[tr].to_string()) {
+            groups[g].push(r[tr].to_string());
+        }
+        group_of.entry(r[tr].to_string()).or_insert(g);
+    }
+    let names: Vec<String> = db.prepare("SELECT DISTINCT name FROM stops")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    let mut put = db.prepare("INSERT OR IGNORE INTO aliases(alias,name) VALUES(?1,?2)")?;
+    let mut n = 0;
+    for name in &names {
+        let Some(&g) = group_of.get(name) else { continue };
+        for alias in &groups[g] {
+            if !alias.eq_ignore_ascii_case(name) {
+                n += put.execute(params![alias, name])?;
+            }
+        }
+    }
+    Ok(n)
+}
+
 fn compact(full: &Path, target: &Path, op: &str, etag: &str, a: &Args, zip: &Path) -> Res<Stats> {
     if target.exists() {
         fs::remove_file(target)?;
@@ -164,6 +301,31 @@ fn compact(full: &Path, target: &Path, op: &str, etag: &str, a: &Args, zip: &Pat
     // The phone's query looks two days back for after-midnight trips and one day ahead.
     let window_start = a.date;
     let window_end = a.date + Duration::days(a.days - 1);
+    // A day runs when any service runs on it: its calendar says so and no exception takes it away, or an exception adds it.
+    let runs = |d: NaiveDate| -> Res<bool> {
+        Ok(db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM src.calendar c LEFT JOIN src.exceptions e ON e.service=c.service AND e.day=?1 \
+             WHERE coalesce(e.kind=1,?1 BETWEEN start AND end AND substr(days,?2,1)='1')) OR EXISTS(SELECT 1 FROM src.exceptions WHERE day=?1 AND kind=1)",
+            params![ymd(d), d.weekday().number_from_monday()],
+            |r| r.get(0),
+        )?)
+    };
+    let mut last = window_start - Duration::days(1);
+    let mut d = window_start;
+    while d <= window_end {
+        if runs(d)? {
+            last = d;
+        }
+        d += Duration::days(1);
+    }
+    let feed_end: i64 = db.query_row(
+        "SELECT max(day) FROM (SELECT max(end) day FROM src.calendar UNION ALL SELECT max(day) FROM src.exceptions WHERE kind=1)",
+        [],
+        |r| r.get(0),
+    )?;
+    let feed_end = NaiveDate::parse_from_str(&feed_end.to_string(), "%Y%m%d")?;
+    // Never promise days the operator's timetable doesn't have.
+    let window_end = last.max(window_start);
     db.execute_batch("CREATE TEMP TABLE keep(service TEXT PRIMARY KEY) WITHOUT ROWID")?;
     {
         let mut d = window_start - Duration::days(2);
@@ -180,6 +342,13 @@ fn compact(full: &Path, target: &Path, op: &str, etag: &str, a: &Args, zip: &Pat
     let lo = ymd(window_start - Duration::days(2));
     let hi = ymd(window_end + Duration::days(1));
 
+    // Only trains have numbers worth keeping: live data finds a train by its number.
+    if op == "nmbssncb" {
+        let n = train_numbers(&db, zip)?;
+        eprintln!("  {op}: {n} train numbers");
+    } else {
+        db.execute_batch("CREATE TEMP TABLE tnum(code TEXT PRIMARY KEY,num INT) WITHOUT ROWID")?;
+    }
     let tx = db.unchecked_transaction()?;
     tx.execute_batch(
         "CREATE TEMP TABLE svc(old TEXT PRIMARY KEY,id INTEGER) WITHOUT ROWID;
@@ -187,7 +356,7 @@ fn compact(full: &Path, target: &Path, op: &str, etag: &str, a: &Args, zip: &Pat
          INSERT INTO calendar SELECT s.id,c.start,c.end,c.days FROM src.calendar c JOIN svc s ON s.old=c.service;
          CREATE TEMP TABLE kp(id INTEGER PRIMARY KEY);
          INSERT OR IGNORE INTO kp SELECT t.pattern FROM src.trips t JOIN svc s ON s.old=t.service;
-         INSERT INTO trips SELECT t.pattern,s.id,t.start FROM src.trips t JOIN svc s ON s.old=t.service ORDER BY t.pattern,t.start;
+         INSERT INTO trips SELECT t.pattern,s.id,t.start,n.num FROM src.trips t JOIN svc s ON s.old=t.service LEFT JOIN tnum n ON n.code=t.code ORDER BY t.pattern,t.start;
          INSERT INTO calls SELECT c.* FROM src.calls c JOIN kp ON kp.id=c.pattern;
          INSERT INTO stops SELECT id,name,x,y,coalesce(platform,'') FROM src.stops WHERE id IN (SELECT DISTINCT stop FROM calls);
          INSERT INTO routes SELECT * FROM src.routes WHERE id IN (SELECT route FROM src.patterns WHERE id IN (SELECT id FROM kp));",
@@ -274,15 +443,21 @@ fn compact(full: &Path, target: &Path, op: &str, etag: &str, a: &Args, zip: &Pat
         }
     }
     if op == "nmbssncb" {
+        change_rules(&tx, zip)?;
+        let n: i64 = tx.query_row("SELECT count(*) FROM changes", [], |r| r.get(0))?;
+        eprintln!("  {op}: {n} change times");
         let n = exits::write(&tx, &shape_points, &pattern_shape)?;
         eprintln!("  {op}: exit side known at {n} train stops");
         let n = localise_names(&tx, zip)?;
         eprintln!("  {op}: {n} station names localised");
     }
+    let n = keep_aliases(&tx, zip)?;
+    eprintln!("  {op}: {n} stop names in other languages");
     tx.execute_batch(
         "CREATE INDEX nearby ON calls(stop,board,pattern);
          CREATE INDEX timetable ON trips(pattern,start,service);
          CREATE INDEX names ON stops(name COLLATE NOCASE);
+         CREATE INDEX aliases_by_alias ON aliases(alias COLLATE NOCASE);
          CREATE INDEX lonlat ON stops(x,y);",
     )?;
     let count = |t: &str| -> rusqlite::Result<i64> { tx.query_row(&format!("SELECT count(*) FROM {t}"), [], |r| r.get(0)) };
@@ -295,6 +470,8 @@ fn compact(full: &Path, target: &Path, op: &str, etag: &str, a: &Args, zip: &Pat
         shapes: count("shapes")?,
         rail_matched,
         rail_gaps,
+        last,
+        feed_end,
     };
     tx.execute(
         "INSERT INTO metadata VALUES(?,unixepoch(),?,?,?,?,?,?,?)",
@@ -380,8 +557,9 @@ fn main() -> Res<()> {
             "counts": {"routes": s.routes, "stops": s.stops, "patterns": s.patterns, "trips": s.trips, "shapes": s.shapes},
             "measured": {"gtfsBytes": zip_bytes, "fullSqliteBytes": full_bytes},
             // Per operator, so the daily job can rebuild one operator and keep the others' files.
-            "window": {"start": a.date.to_string(), "end": (a.date + Duration::days(a.days - 1)).to_string()},
-            "source": {"url": SOURCE.replace("{op}", op), "etag": etag, "sha256": sha256(&zip)?, "licence": "CC BY 4.0", "attribution": format!("{name} via Belgian Mobility open data")},
+            // Up to the last day with service, which is sooner when the operator's timetable ends inside the window.
+            "window": {"start": a.date.to_string(), "end": s.last.max(a.date).to_string()},
+            "source": {"url": SOURCE.replace("{op}", op), "etag": etag, "sha256": sha256(&zip)?, "lastDay": s.feed_end.to_string(), "licence": "CC BY 4.0", "attribution": format!("{name} via Belgian Mobility open data")},
         });
         // The second source in this file: a new feed of it rebuilds the file too (tools/publish.py).
         if extra {
@@ -389,12 +567,12 @@ fn main() -> Res<()> {
         }
         entries.push(entry);
     }
-    let window_end = a.date + Duration::days(a.days - 1);
+    let window_end = entries.iter().filter_map(|e| e["window"]["end"].as_str()).min().unwrap_or_default().to_string();
     let total: u64 = entries.iter().map(|e| e["bytes"].as_u64().unwrap()).sum();
     let manifest = json!({
         "version": 1,
         "built": Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-        "window": {"start": a.date.to_string(), "end": window_end.to_string()},
+        "window": {"start": a.date.to_string(), "end": window_end},
         "totalBytes": total,
         "operators": entries,
     });
