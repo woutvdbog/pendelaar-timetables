@@ -36,6 +36,10 @@ Belgium are folded into the NMBS file (see `src/intl.rs`).
 
 - De Lijn, NMBS/SNCB, MIVB/STIB and TEC: Belgian Mobility open data, CC BY 4.0.
 - ICE and Eurostar through Belgium: [GTFS.DE](https://gtfs.de), data by DELFI e.V., CC BY 4.0.
+- Across the border (`border`, the lines within about 20 km of Belgium that come near it):
+  Germany: [GTFS.DE](https://gtfs.de), data by DELFI e.V., CC BY 4.0. Luxembourg: Administration des
+  transports publics, via data.public.lu, CC BY 4.0. France: Ilévia, Fluo Grand Est, Stibus, Transvilles
+  and TGL, via transport.data.gouv.fr, Licence Ouverte 2.0. Belgium's outline: Natural Earth, public domain.
 - Exit sides: © OpenStreetMap contributors, ODbL.
 
 ## Sources and licences

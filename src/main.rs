@@ -16,6 +16,7 @@ mod import;
 mod tracks;
 mod exits;
 mod geometry;
+mod border;
 mod intl;
 
 use chrono::{Datelike, Duration, NaiveDate, Utc};
@@ -32,7 +33,8 @@ use std::{
 
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
-const OPERATORS: [(&str, &str); 4] = [
+const OPERATORS: [(&str, &str); 5] = [
+    ("border", "Over de grens"),
     ("delijn", "De Lijn"),
     ("nmbssncb", "NMBS/SNCB"),
     ("stibmivb", "MIVB/STIB"),
@@ -513,7 +515,14 @@ fn main() -> Res<()> {
     let mut entries = vec![];
     for op in &a.ops {
         let name = OPERATORS.iter().find(|o| o.0 == op).ok_or(format!("unknown operator {op}"))?.1;
-        let zip = a.input.join(format!("{op}.zip"));
+        let mut zip = a.input.join(format!("{op}.zip"));
+        // Across the border: not one operator's feed but a strip of several, cut out here (see border.rs).
+        if op == "border" {
+            zip = a.out.join("work").join("border.zip");
+            let b = border::build(&a.input, &zip)?;
+            let per: Vec<String> = b.sources.iter().map(|(s, n)| format!("{s} {n}")).collect();
+            eprintln!("  {op}: {} trips, {} calls ({}); {} listed by a Belgian operator too, cut", b.trips, b.calls, per.join(", "), b.twice);
+        }
         let etag = fs::read_to_string(a.input.join(format!("{op}.etag"))).unwrap_or_default().trim().to_string();
         let full = a.out.join("work").join(format!("{op}.full.sqlite"));
         let t = Instant::now();
@@ -561,6 +570,11 @@ fn main() -> Res<()> {
             "window": {"start": a.date.to_string(), "end": s.last.max(a.date).to_string()},
             "source": {"url": SOURCE.replace("{op}", op), "etag": etag, "sha256": sha256(&zip)?, "lastDay": s.feed_end.to_string(), "licence": "CC BY 4.0", "attribution": format!("{name} via Belgian Mobility open data")},
         });
+        if op == "border" {
+            let urls: Vec<&str> = border::SOURCES.iter().map(|s| s.url).collect();
+            entry["source"] = json!({"url": urls, "etag": "", "sha256": border::sources_sha(&a.input, |p| sha256(p))?, "lastDay": s.feed_end.to_string(),
+                "licence": "CC BY 4.0; Licence Ouverte 2.0", "attribution": border::ATTRIBUTION});
+        }
         // The second source in this file: a new feed of it rebuilds the file too (tools/publish.py).
         if extra {
             entry["extra"] = json!({"url": intl::SOURCE, "sha256": sha256(&intl_zip)?, "licence": "CC BY 4.0", "attribution": intl::ATTRIBUTION});

@@ -1,4 +1,4 @@
-# Every night: fetch the four timetables and publish them for the Pendelaar app as the
+# Every night: fetch the four timetables, and those just over the border, and publish them for the Pendelaar app as the
 # `data-latest` release. The app reads
 #   https://github.com/woutvdbog/pendelaar-timetables/releases/download/data-latest/manifest.json
 #
@@ -52,6 +52,29 @@ jobs:
           curl -sSfL --retry 3 --retry-delay 20 -A "pendelaar-pipeline" -o .cache/intl.zip https://download.gtfs.de/germany/fv_free/latest.zip || rm -f .cache/intl.zip
           ls -l .cache/intl.zip || true
 
+      - name: Download timetables across the border
+        run: |
+          # The lines just over the border (src/border.rs), each feed on its own. One that fails tonight
+          # is left out, and the border file is then kept as it was (tools/publish.py).
+          get() {
+            if curl -sSfL --retry 3 --retry-delay 20 -A "pendelaar-pipeline" -o ".cache/border-$1.zip" "$2" && unzip -tq ".cache/border-$1.zip" >/dev/null; then
+              ls -l ".cache/border-$1.zip"
+            else
+              echo "border $1: not tonight"; rm -f ".cache/border-$1.zip"
+            fi
+          }
+          get de-nv https://download.gtfs.de/germany/nv_free/latest.zip
+          get de-rv https://download.gtfs.de/germany/rv_free/latest.zip
+          # Luxembourg publishes each week's file under a new address: the newest from the dataset.
+          lu=$(curl -sSfL --retry 3 -A "pendelaar-pipeline" https://data.public.lu/api/1/datasets/5a2a58b9111e9b7f34fc6606/ \
+            | python3 -I -c 'import json,sys; r=[r for r in json.load(sys.stdin)["resources"] if r.get("format")=="zip"]; print(max(r, key=lambda r: r["created_at"])["url"])') || lu=""
+          [ -n "$lu" ] && get lu "$lu" || echo "border lu: not tonight"
+          get ilevia https://media.ilevia.fr/opendata/gtfs.zip
+          get fluo https://transport.data.gouv.fr/resources/83635/download
+          get stibus https://transport.data.gouv.fr/resources/84240/download
+          get transvilles https://www.data.gouv.fr/api/1/datasets/r/982e0826-4118-42d9-9b73-c3d3b455cd4f
+          get tgl https://www.data.gouv.fr/api/1/datasets/r/4f11e16d-e326-44fe-b18a-d83e7d041806
+
       - name: Previous release
         run: |
           mkdir -p prev
@@ -62,7 +85,7 @@ jobs:
         run: |
           DATE=$(TZ=Europe/Brussels date +%F)
           echo "DATE=$DATE" >> "$GITHUB_ENV"
-          if [ "${{ inputs.all }}" = "true" ]; then ops="delijn nmbssncb stibmivb tec"
+          if [ "${{ inputs.all }}" = "true" ]; then ops="delijn nmbssncb stibmivb tec border"
           elif [ -n "${{ inputs.ops }}" ]; then ops="${{ inputs.ops }}"
           else ops=$(python3 -I tools/publish.py plan --today "$DATE"); fi
           echo "ops=$ops" >> "$GITHUB_OUTPUT"
@@ -87,7 +110,7 @@ jobs:
         if: steps.plan.outputs.ops != ''
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --latest --title "Timetables" --notes "Daily timetables for the Pendelaar app. Sources: De Lijn, NMBS/SNCB, MIVB/STIB and TEC via Belgian Mobility open data (CC BY 4.0); ICE and Eurostar: GTFS.DE, data by DELFI e.V. (CC BY 4.0); exit sides © OpenStreetMap contributors (ODbL)."
+            gh release create "$TAG" --latest --title "Timetables" --notes "Daily timetables for the Pendelaar app. Sources: De Lijn, NMBS/SNCB, MIVB/STIB and TEC via Belgian Mobility open data (CC BY 4.0); ICE and Eurostar: GTFS.DE, data by DELFI e.V. (CC BY 4.0); across the border: GTFS.DE, data by DELFI e.V. (CC BY 4.0), Administration des transports publics, Luxembourg (CC BY 4.0), Ilévia, Fluo Grand Est, Stibus, Transvilles and TGL via transport.data.gouv.fr (Licence Ouverte 2.0); exit sides © OpenStreetMap contributors (ODbL)."
           fi
           # Data files first, the manifest last: a phone never sees a manifest whose files aren't there.
           gh release upload "$TAG" out/*.sqlite.gz --clobber
