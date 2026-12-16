@@ -27,7 +27,16 @@ Both can also be started by hand from the Actions tab (`data` can rebuild everyt
 cargo run --release -- --input .cache --out dist --days 28
 ```
 
-with `.cache/<operator>.zip` the GTFS feeds from Belgian Mobility open data.
+with `.cache/<operator>.zip` the GTFS feeds from Belgian Mobility open data, and optionally
+`.cache/intl.zip`: gtfs.de's free long-distance feed
+(<https://download.gtfs.de/germany/fv_free/latest.zip>), whose ICE and Eurostar trains through
+Belgium are folded into the NMBS file (see `src/intl.rs`).
+
+## Sources
+
+- De Lijn, NMBS/SNCB, MIVB/STIB and TEC: Belgian Mobility open data, CC BY 4.0.
+- ICE and Eurostar through Belgium: [GTFS.DE](https://gtfs.de), data by DELFI e.V., CC BY 4.0.
+- Exit sides: © OpenStreetMap contributors, ODbL.
 
 ## Sources and licences
 

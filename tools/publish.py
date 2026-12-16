@@ -18,6 +18,7 @@ import argparse, datetime, hashlib, json, os, shutil, sys
 
 OPERATORS = ['delijn', 'nmbssncb', 'stibmivb', 'tec']
 SIDES_FOR = 'nmbssncb'  # the operator whose file includes the exit sides
+EXTRA_FOR = 'nmbssncb'  # the operator whose file includes the ICE and Eurostar (intl.zip, from gtfs.de)
 REFRESH_DAYS = 14  # rebuild when fewer days than this are left
 
 
@@ -34,6 +35,15 @@ def sides_sha():
     with open('platform_sides.json') as f:
         platforms = json.load(f)['platforms']
     return hashlib.sha256(json.dumps(platforms, sort_keys=True).encode()).hexdigest()
+
+
+def extra_changed(entry, cache):
+    """gtfs.de's feed changed since the file was built, or it came in for the first time. Not when
+    the download failed tonight: then the file keeps the trains it has."""
+    path = os.path.join(cache, 'intl.zip')
+    if not os.path.exists(path):
+        return False
+    return (entry.get('extra') or {}).get('sha256') != sha256(path)
 
 
 def load(path):
@@ -60,6 +70,8 @@ def plan(a):
             why = 'new timetable at the source'
         elif op == SIDES_FOR and e.get('platformSides') != sides_sha():
             why = 'exit sides changed'
+        elif op == EXTRA_FOR and extra_changed(e, a.cache):
+            why = 'new ICE and Eurostar timetable'
         else:
             end = datetime.date.fromisoformat((e.get('window') or prev['window'])['end'])
             left = (end - today).days + 1

@@ -16,6 +16,7 @@ mod import;
 mod tracks;
 mod exits;
 mod geometry;
+mod intl;
 
 use chrono::{Datelike, Duration, NaiveDate, Utc};
 use rusqlite::{params, Connection};
@@ -339,15 +340,23 @@ fn main() -> Res<()> {
         let etag = fs::read_to_string(a.input.join(format!("{op}.etag"))).unwrap_or_default().trim().to_string();
         let full = a.out.join("work").join(format!("{op}.full.sqlite"));
         let t = Instant::now();
+        // NMBS's own timetable with the ICE and Eurostar folded in, when their feed is there (see intl.rs).
+        let intl_zip = a.input.join("intl.zip");
+        let extra = op == "nmbssncb" && intl_zip.exists();
+        let feed = if extra { a.out.join("work").join("nmbssncb.merged.zip") } else { zip.clone() };
+        if extra {
+            let m = intl::merge(&zip, &intl_zip, &feed)?;
+            eprintln!("  {op}: {} ICE and Eurostar trips folded in ({} calls)", m.trips, m.calls);
+        }
         if !(a.reuse && full.exists()) {
             if full.exists() {
                 fs::remove_file(&full)?;
             }
-            import::import(&zip, &full, &etag, |s| eprintln!("  {op}: {s}"))?;
+            import::import(&feed, &full, &etag, |s| eprintln!("  {op}: {s}"))?;
         }
         let imported = t.elapsed();
         let db = a.out.join(format!("{op}.sqlite"));
-        let s = compact(&full, &db, op, &etag, &a, &zip)?;
+        let s = compact(&full, &db, op, &etag, &a, &feed)?;
         let gz = a.out.join(format!("{op}.sqlite.gz"));
         gzip(&db, &gz)?;
         let (zip_bytes, full_bytes, db_bytes, gz_bytes) = (
@@ -362,7 +371,7 @@ fn main() -> Res<()> {
             s.routes, s.stops, s.patterns, s.trips, s.shapes, s.rail_matched, s.rail_gaps,
             imported.as_secs_f64(), t.elapsed().as_secs_f64()
         );
-        entries.push(json!({
+        let mut entry = json!({
             "id": s.op, "name": name,
             "file": format!("{op}.sqlite.gz"),
             "bytes": gz_bytes, "sha256": sha256(&gz)?,
@@ -373,7 +382,12 @@ fn main() -> Res<()> {
             // Per operator, so the daily job can rebuild one operator and keep the others' files.
             "window": {"start": a.date.to_string(), "end": (a.date + Duration::days(a.days - 1)).to_string()},
             "source": {"url": SOURCE.replace("{op}", op), "etag": etag, "sha256": sha256(&zip)?, "licence": "CC BY 4.0", "attribution": format!("{name} via Belgian Mobility open data")},
-        }));
+        });
+        // The second source in this file: a new feed of it rebuilds the file too (tools/publish.py).
+        if extra {
+            entry["extra"] = json!({"url": intl::SOURCE, "sha256": sha256(&intl_zip)?, "licence": "CC BY 4.0", "attribution": intl::ATTRIBUTION});
+        }
+        entries.push(entry);
     }
     let window_end = a.date + Duration::days(a.days - 1);
     let total: u64 = entries.iter().map(|e| e["bytes"].as_u64().unwrap()).sum();
