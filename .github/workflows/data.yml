@@ -75,6 +75,9 @@ jobs:
           get transvilles https://www.data.gouv.fr/api/1/datasets/r/982e0826-4118-42d9-9b73-c3d3b455cd4f
           get tgl https://www.data.gouv.fr/api/1/datasets/r/4f11e16d-e326-44fe-b18a-d83e7d041806
 
+      - name: Test the small updates
+        run: python3 -m unittest discover -s tools
+
       - name: Previous release
         run: |
           mkdir -p prev
@@ -114,10 +117,12 @@ jobs:
           fi
           # Data files first, the manifest last: a phone never sees a manifest whose files aren't there.
           gh release upload "$TAG" out/*.sqlite.gz --clobber
+          ls out/*.delta.gz >/dev/null 2>&1 && gh release upload "$TAG" out/*.delta.gz --clobber
           gh release upload "$TAG" out/manifest.json --clobber
-          # Keep the files of this manifest and the one before, for downloads still under way.
-          keep=$(python3 -I -c 'import json,sys; print("\n".join(e["file"] for p in sys.argv[1:] for e in json.load(open(p)).get("operators",[])))' out/manifest.json $(ls prev/manifest.json 2>/dev/null))
-          gh release view "$TAG" --json assets -q '.assets[].name' | grep '\.sqlite\.gz$' | while read -r f; do
+          # Keep the files of this manifest and the one before (timetables and their small updates),
+          # for downloads still under way.
+          keep=$(python3 -I -c 'import json,sys; print("\n".join(f for p in sys.argv[1:] for e in json.load(open(p)).get("operators",[]) for f in [e["file"]] + [d["file"] for d in e.get("deltas",[])]))' out/manifest.json $(ls prev/manifest.json 2>/dev/null))
+          gh release view "$TAG" --json assets -q '.assets[].name' | grep -E '\.(sqlite|delta)\.gz$' | while read -r f; do
             echo "$keep" | grep -qx "$f" || gh release delete-asset "$TAG" "$f" -y
           done
 

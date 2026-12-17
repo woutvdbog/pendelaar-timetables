@@ -20,6 +20,10 @@ Both can also be started by hand from the Actions tab (`data` can rebuild everyt
   A copy of the last published one is kept in this repository.
 - `<operator>-<sha>.sqlite.gz`: the timetable. The name changes with the content, so a
   phone that is still downloading the previous file can finish.
+- `<operator>-<from>-<to>.delta.gz`: a small update, the rows that changed from one version to
+  the next (`tools/delta.py`). The manifest lists the last ten per operator (`deltas`) and the
+  content fingerprint the result must have (`content`); a phone a few versions behind applies
+  them in turn, and downloads the whole file when it can't.
 
 ## Building locally
 
