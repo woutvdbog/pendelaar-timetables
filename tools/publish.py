@@ -13,9 +13,19 @@ while the operator's own timetable runs longer.
 
 File names carry the first characters of their SHA-256, so a phone that read the previous
 manifest can still finish its download while the release is being updated.
+
+A rebuilt operator also gets small updates (tools/delta.py): its new file takes the previous
+version's numbers for whatever is unchanged, and the rows that changed are published as a delta
+from the previous version. Its entry lists the latest deltas (`deltas`, newest first), so a phone a
+few versions behind applies them one after another instead of downloading the whole file, and the
+new file's content fingerprint (`content`), which the phone checks the result against.
 """
 
-import argparse, datetime, hashlib, json, os, shutil, sys
+import argparse, datetime, gzip, hashlib, json, os, shutil, sys
+
+# Run with -I (isolated), which leaves this folder off the import path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import delta as rows  # noqa: E402
 
 OPERATORS = ['delijn', 'nmbssncb', 'stibmivb', 'tec', 'border']
 # Across the border: cut from these feeds, .cache/border-<id>.zip, in src/border.rs's order.
@@ -24,6 +34,7 @@ BORDER_SOURCES = ['de-nv', 'de-rv', 'lu', 'ilevia', 'fluo', 'stibus', 'transvill
 SIDES_FOR = 'nmbssncb'  # the operator whose file includes the exit sides
 EXTRA_FOR = 'nmbssncb'  # the operator whose file includes the ICE and Eurostar (intl.zip, from gtfs.de)
 REFRESH_DAYS = 14  # rebuild when fewer days than this are left
+DELTAS = 10  # deltas kept per operator: a phone further behind downloads the whole file
 
 
 def sha256(path):
@@ -111,6 +122,60 @@ def plan(a):
     print(' '.join(rebuild))
 
 
+def gz(src, dst):
+    """gzip without a time in the header: the same file gives the same bytes."""
+    with open(src, 'rb') as f, open(dst, 'wb') as raw, gzip.GzipFile(fileobj=raw, mode='wb', compresslevel=9, mtime=0, filename='') as out:
+        shutil.copyfileobj(f, out, 1 << 20)
+
+
+def ungz(src, dst):
+    with gzip.open(src, 'rb') as f, open(dst, 'wb') as out:
+        shutil.copyfileobj(f, out, 1 << 20)
+
+
+def small_updates(op, e, old, prev_dir, new_dir, out_dir):
+    """For rebuilt operator `op` (entry `e`, its new file in `new_dir`) with a previous version `old`:
+    the new file numbered as the previous one, a delta from it, and the deltas before it that still
+    lead here. Updates `e` (its file, sizes and checksums change with the numbers). Anything going
+    wrong leaves the file as built, without deltas: phones then download it whole, as before."""
+    db = os.path.join(new_dir, f'{op}.sqlite')
+    work = os.path.join(new_dir, 'delta-work')
+    os.makedirs(work, exist_ok=True)
+    before = os.path.join(work, f'{op}-prev.sqlite')
+    try:
+        ungz(os.path.join(prev_dir, old['file']), before)
+        if sha256(before) != old['sqliteSha256']:
+            raise ValueError('the previous file does not match its SHA-256')
+        kept = rows.renumber(before, db)
+        print(f'{op}: numbers kept: ' + ', '.join(f'{k} {s}/{n}' for k, (s, n) in kept.items()), file=sys.stderr)
+        packed = os.path.join(new_dir, e['file'])
+        gz(db, packed)
+        e.update(bytes=os.path.getsize(packed), sha256=sha256(packed), sqliteBytes=os.path.getsize(db), sqliteSha256=sha256(db))
+        tmp = os.path.join(work, f'{op}.delta.gz')
+        proof = rows.checked(before, db, tmp, work)
+        if proof is None:
+            print(f'{op}: tables changed, no delta: phones download the file whole', file=sys.stderr)
+            e['content'] = rows.content_hash(db)
+            return
+        frm, to = proof
+        name = f"{op}-{old['sha256'][:12]}-{e['sha256'][:12]}.delta.gz"
+        shutil.copyfile(tmp, os.path.join(out_dir, name))
+        d = {'fromSha256': old['sha256'], 'toSha256': e['sha256'], 'from': frm, 'to': to, 'file': name, 'bytes': os.path.getsize(tmp), 'sha256': sha256(tmp)}
+        # The deltas that led to the previous version still lead here, through this one.
+        chain = [x for x in old.get('deltas', []) if old.get('content') == frm and os.path.exists(os.path.join(prev_dir, x['file']))]
+        for x in chain[:DELTAS - 1]:
+            shutil.copyfile(os.path.join(prev_dir, x['file']), os.path.join(out_dir, x['file']))
+        e['content'] = to
+        e['deltas'] = [d] + chain[:DELTAS - 1]
+        print(f"{op}: delta {d['bytes'] / 1e3:.0f} kB instead of {e['bytes'] / 1e6:.1f} MB; {len(e['deltas'])} kept", file=sys.stderr)
+    except Exception as ex:  # noqa: BLE001 - any failure: the file as built, whole
+        print(f'{op}: no small update ({ex}); phones download the file whole', file=sys.stderr)
+        e.pop('deltas', None)
+        e.pop('content', None)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def merge(a):
     prev = load(os.path.join(a.prev, 'manifest.json')) or {'operators': []}
     new = load(os.path.join(a.new, 'manifest.json')) or {'operators': [], 'window': None}
@@ -122,6 +187,8 @@ def merge(a):
         if op in built:
             e = dict(built[op])
             e.setdefault('window', new['window'])
+            if op in kept and kept[op].get('format') == e.get('format') and os.path.exists(os.path.join(a.new, f'{op}.sqlite')):
+                small_updates(op, e, kept[op], a.prev, a.new, a.out)
             name = f"{op}-{e['sha256'][:12]}.sqlite.gz"
             shutil.copyfile(os.path.join(a.new, e['file']), os.path.join(a.out, name))
             e['file'] = name
@@ -131,6 +198,15 @@ def merge(a):
             e = dict(kept[op])
             e.setdefault('window', prev['window'])
             shutil.copyfile(os.path.join(a.prev, e['file']), os.path.join(a.out, e['file']))
+            # Its deltas go on as they were; one missing ends the list there.
+            have = []
+            for x in e.get('deltas', []):
+                if not os.path.exists(os.path.join(a.prev, x['file'])):
+                    break
+                shutil.copyfile(os.path.join(a.prev, x['file']), os.path.join(a.out, x['file']))
+                have.append(x)
+            if 'deltas' in e:
+                e['deltas'] = have
         elif op == BORDER:
             print(f'{op}: neither built nor in the previous release, left out', file=sys.stderr)
             continue
@@ -138,6 +214,9 @@ def merge(a):
             sys.exit(f'{op}: neither built nor in the previous release')
         if sha256(os.path.join(a.out, e['file'])) != e['sha256']:
             sys.exit(f'{op}: {e["file"]} does not match its SHA-256')
+        for x in e.get('deltas', []):
+            if sha256(os.path.join(a.out, x['file'])) != x['sha256']:
+                sys.exit(f'{op}: {x["file"]} does not match its SHA-256')
         entries.append(e)
     manifest = {
         'version': 1,
