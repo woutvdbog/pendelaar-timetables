@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "built": "2026-12-16T18:30:59Z",
+  "built": "2026-12-16T18:52:37Z",
   "window": {
     "start": "2026-12-16",
     "end": "2027-01-03"
   },
-  "totalBytes": 59605558,
+  "totalBytes": 59625898,
   "operators": [
     {
       "bytes": 30494699,
@@ -147,7 +147,7 @@
       }
     },
     {
-      "bytes": 5215822,
+      "bytes": 5236162,
       "counts": {
         "patterns": 9812,
         "routes": 647,
@@ -155,15 +155,15 @@
         "stops": 8756,
         "trips": 44558
       },
-      "file": "border-1aa6e61dc674.sqlite.gz",
+      "file": "border-7d16ea0f5b2a.sqlite.gz",
       "format": 2,
       "id": "border",
       "measured": {
-        "fullSqliteBytes": 56688640,
+        "fullSqliteBytes": 56713216,
         "gtfsBytes": 141520287
       },
       "name": "Over de grens",
-      "sha256": "1aa6e61dc674ffd3c88306c265cb5ea119aea896f0cd0870092c44ee9a7ee0e3",
+      "sha256": "7d16ea0f5b2a2cb51fe4e98eeb1546a967105b319805a6b91f172ff31b2f2011",
       "source": {
         "attribution": "Across the border: GTFS.DE, data by DELFI e.V. (CC BY 4.0); Administration des transports publics, Luxembourg (CC BY 4.0); Il\u00e9via, Fluo Grand Est, Stibus, Transvilles and TGL via transport.data.gouv.fr (Licence Ouverte 2.0)",
         "etag": "",
@@ -181,8 +181,8 @@
           "https://www.data.gouv.fr/api/1/datasets/r/4f11e16d-e326-44fe-b18a-d83e7d041806"
         ]
       },
-      "sqliteBytes": 13463552,
-      "sqliteSha256": "3ae3f25ea3ae14856c83aa9696a961884e11e6696f0dd7fd40f2eccf0b899498",
+      "sqliteBytes": 13479936,
+      "sqliteSha256": "d3679ef03452f2f17cb839b1dffb7d062934179c373ea32f8c6cb8745f7da946",
       "window": {
         "end": "2027-01-12",
         "start": "2026-12-16"
