@@ -114,12 +114,17 @@ fn in_brussels(x: f64, y: f64) -> bool {
     (4.25..=4.48).contains(&x) && (50.77..=50.92).contains(&y)
 }
 
-/// NMBS names stops in French and puts Dutch in translations.txt. Use the local name:
-/// Dutch in Flanders, French in Wallonia, both in Brussels. Headsigns follow their stop.
-fn localise_names(db: &Connection, zip: &Path) -> Res<usize> {
+/// NMBS and STIB name stops in French and put Dutch in translations.txt. Use the local name:
+/// Dutch in Flanders, French in Wallonia, both in Brussels ("Zuidstation / GARE DU MIDI": the app
+/// shows the one in its language). Headsigns follow their stop, or their own translation.
+/// `brussels_heads`: a network all in Brussels (STIB), whose headsigns get both names too.
+fn localise_names(db: &Connection, zip: &Path, brussels_heads: bool) -> Res<usize> {
     let mut archive = zip::ZipArchive::new(fs::File::open(zip)?)?;
     let Ok(file) = archive.by_name("translations.txt") else { return Ok(0) };
     let mut nl = HashMap::<String, String>::new();
+    // Headsigns that are not a stop's name ("STOCKEL" for the stop "STOCKEL", but also "ROI BAUDOUIN"),
+    // translated on their own: in Brussels, both.
+    let mut heads = HashMap::<String, String>::new();
     let mut rd = csv::Reader::from_reader(file);
     let h = rd.headers()?.clone();
     let col = |n: &str| h.iter().position(|c| c == n);
@@ -130,6 +135,9 @@ fn localise_names(db: &Connection, zip: &Path) -> Res<usize> {
         let r = r?;
         if &r[t] == "stops" && &r[f] == "stop_name" && &r[l] == "nl" && r[v] != r[tr] {
             nl.insert(r[v].to_string(), r[tr].to_string());
+        }
+        if &r[t] == "trips" && &r[f] == "trip_headsign" && &r[l] == "nl" && !r[v].eq_ignore_ascii_case(&r[tr]) {
+            heads.insert(r[v].to_string(), r[tr].to_string());
         }
     }
     let mut renamed = HashMap::<String, String>::new();
@@ -154,6 +162,28 @@ fn localise_names(db: &Connection, zip: &Path) -> Res<usize> {
     for (fr, local) in &renamed {
         stop.execute(params![fr, local])?;
         head.execute(params![fr, local])?;
+    }
+    // Headsigns left in French: their own translation. On a Brussels network (STIB), both names, as its
+    // stops have.
+    if brussels_heads {
+        for (fr, du) in &heads {
+            if !renamed.contains_key(fr) {
+                head.execute(params![fr, format!("{du} / {fr}")])?;
+            }
+        }
+        return Ok(renamed.len());
+    }
+    // Trains: each station's (and headsign's) name in both languages, by the one it has here, for the app
+    // to show in its language. Not for Brussels: its names hold both.
+    // Its own table, in the trains' file only (not in schema.sql: the other files stay as they were, and
+    // their small updates with them). Apps that don't know it ignore it.
+    db.execute_batch("CREATE TABLE IF NOT EXISTS station_names(name TEXT PRIMARY KEY,nl TEXT NOT NULL,fr TEXT NOT NULL) WITHOUT ROWID")?;
+    let mut name = db.prepare("INSERT OR IGNORE INTO station_names(name,nl,fr) VALUES(?1,?2,?3)")?;
+    for (fr, du) in nl.iter().chain(heads.iter()) {
+        let here = renamed.get(fr).unwrap_or(fr);
+        if !here.contains(" / ") {
+            name.execute(params![here, du, fr])?;
+        }
     }
     Ok(renamed.len())
 }
@@ -444,13 +474,17 @@ fn compact(full: &Path, target: &Path, op: &str, etag: &str, a: &Args, zip: &Pat
             put_pattern.execute(params![pid, r.get::<_, String>(1)?, r.get::<_, String>(2)?, sid, r.get::<_, String>(4)?])?;
         }
     }
+    if op == "stibmivb" {
+        let n = localise_names(&tx, zip, true)?;
+        eprintln!("  {op}: {n} stop names in Dutch and French");
+    }
     if op == "nmbssncb" {
         change_rules(&tx, zip)?;
         let n: i64 = tx.query_row("SELECT count(*) FROM changes", [], |r| r.get(0))?;
         eprintln!("  {op}: {n} change times");
         let n = exits::write(&tx, &shape_points, &pattern_shape)?;
         eprintln!("  {op}: exit side known at {n} train stops");
-        let n = localise_names(&tx, zip)?;
+        let n = localise_names(&tx, zip, false)?;
         eprintln!("  {op}: {n} station names localised");
     }
     let n = keep_aliases(&tx, zip)?;
