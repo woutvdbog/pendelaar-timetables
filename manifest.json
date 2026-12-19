@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "built": "2026-12-19T09:10:30Z",
+  "built": "2026-12-19T09:33:36Z",
   "window": {
     "start": "2026-12-19",
     "end": "2027-01-03"
   },
-  "totalBytes": 53478637,
+  "totalBytes": 53080462,
   "operators": [
     {
       "bytes": 24504553,
@@ -71,7 +71,7 @@
       ]
     },
     {
-      "bytes": 6076217,
+      "bytes": 6091112,
       "counts": {
         "patterns": 6358,
         "routes": 485,
@@ -85,15 +85,15 @@
         "sha256": "23cc700958b7ae2e00a6943c2496f71a3b30ccfba02daec91c52a3e65779bfbe",
         "url": "https://download.gtfs.de/germany/fv_free/latest.zip"
       },
-      "file": "nmbssncb-6c3563e7c07d.sqlite.gz",
+      "file": "nmbssncb-0e58e99bf4d9.sqlite.gz",
       "format": 2,
       "id": "nmbssncb",
       "measured": {
-        "fullSqliteBytes": 104108032,
+        "fullSqliteBytes": 104112128,
         "gtfsBytes": 7669060
       },
       "name": "NMBS/SNCB",
-      "sha256": "6c3563e7c07deb0f7b4ece57a434b1590cd6af7467397da7ca11b21df6545d36",
+      "sha256": "0e58e99bf4d947b1866d5f4126137df70afdac5cb524e1e66b0dbe829ae37347",
       "source": {
         "attribution": "NMBS/SNCB via Belgian Mobility open data",
         "etag": "\"0x8DF5D641A574667\"",
@@ -102,76 +102,48 @@
         "sha256": "42c1d73d19eebbdb925ef2d40c7fcee921e8c7dd82534e11657bb2d64093b75f",
         "url": "https://api-management-discovery-production.azure-api.net/api/gtfs/feed/nmbssncb/static"
       },
-      "sqliteBytes": 15577088,
-      "sqliteSha256": "67170449c98b12dd99e01a3c5bebd73c2a9e9718c4184de4d75503f29c6ee1a1",
+      "sqliteBytes": 15638528,
+      "sqliteSha256": "53c12b4d3cca9379a640ae224150990bf550553ed35032a244c7b667f5e4e573",
       "window": {
         "end": "2027-01-15",
         "start": "2026-12-19"
       },
-      "content": "08428578536c83996ffd270e9c328a1c1f72692677285d3189234606bca2a211",
-      "deltas": [
-        {
-          "fromSha256": "c3af10f1751552e9bdb63aba3d5a8eaab9ab37a97b7509b5fde58024a4f85ffb",
-          "toSha256": "6c3563e7c07deb0f7b4ece57a434b1590cd6af7467397da7ca11b21df6545d36",
-          "from": "ff8e892182c1bf9d401f39aec2651c42383c7a92d8aa726662e4bfa8ee34ff54",
-          "to": "08428578536c83996ffd270e9c328a1c1f72692677285d3189234606bca2a211",
-          "file": "nmbssncb-c3af10f17515-6c3563e7c07d.delta.gz",
-          "bytes": 1951435,
-          "sha256": "bc69f8628bb006cdeceafbc40f4a99eb14026a8f77952b8f0dafc8bc61a13e92"
-        },
-        {
-          "fromSha256": "028ad4f8a4005e5b3ec982cab27bac84dfc6c4a3d2265f6bc15726a508e8c9d5",
-          "toSha256": "c3af10f1751552e9bdb63aba3d5a8eaab9ab37a97b7509b5fde58024a4f85ffb",
-          "from": "cc4ce0202dec20c66ddbde44d3bad34264bdfaac11c1d93abcff895d32967d6f",
-          "to": "ff8e892182c1bf9d401f39aec2651c42383c7a92d8aa726662e4bfa8ee34ff54",
-          "file": "nmbssncb-028ad4f8a400-c3af10f17515.delta.gz",
-          "bytes": 2021689,
-          "sha256": "33475e7a15beeb3a436b3b34fea3d9036d2d7e7cb1c3a710a44a4d9d3c2945a8"
-        },
-        {
-          "fromSha256": "a9ac51b3a4685b6e42c6b16326555100f2fa0eae7f3a7b0cfa2f1cc89057a0c5",
-          "toSha256": "028ad4f8a4005e5b3ec982cab27bac84dfc6c4a3d2265f6bc15726a508e8c9d5",
-          "from": "381b8c9f422c75bec7cb241f8fc36e2063b642b9e9e57a2b7a92ac186b9eb151",
-          "to": "cc4ce0202dec20c66ddbde44d3bad34264bdfaac11c1d93abcff895d32967d6f",
-          "file": "nmbssncb-a9ac51b3a468-028ad4f8a400.delta.gz",
-          "bytes": 2032180,
-          "sha256": "ede9ce622d85a581187b18163ca79477fa3442a99880c5c33f5e4ddaa5ba407b"
-        }
-      ],
+      "content": "f14427a29255376dfa346671a2657b055e9647359025cc8e43aae15cb815f089",
       "platformSides": "2b778ecc2f2c9504ff2d52e0f67889bf91e8ef8ec36c714ffb60394e3efd933e"
     },
     {
-      "bytes": 4229492,
+      "bytes": 3816422,
       "counts": {
-        "patterns": 9030,
-        "routes": 88,
-        "shapes": 673,
-        "stops": 2442,
-        "trips": 91851
+        "patterns": 8856,
+        "routes": 87,
+        "shapes": 658,
+        "stops": 2433,
+        "trips": 81517
       },
-      "file": "stibmivb-5caa9fd964ef.sqlite.gz",
+      "file": "stibmivb-a4af03288219.sqlite.gz",
       "format": 2,
       "id": "stibmivb",
       "measured": {
-        "fullSqliteBytes": 20373504,
+        "fullSqliteBytes": 20385792,
         "gtfsBytes": 17267979
       },
       "name": "MIVB/STIB",
-      "sha256": "5caa9fd964ef3aa9c3a477ee9070964a1f4156f0f4f505a2a389d22c8049cceb",
+      "sha256": "a4af032882194f83d2f7e53895d56ba36997381a29585486ce83b88518018dc9",
       "source": {
         "attribution": "MIVB/STIB via Belgian Mobility open data",
-        "etag": "\"0x8DF59D0F2CECA90\"",
+        "etag": "\"0x8DF5DA92E68B22F\"",
         "lastDay": "2027-01-03",
         "licence": "CC BY 4.0",
         "sha256": "a84ae98ae8b88cd44c5d1834eae8584aca2939d693ca0b07c87a7f1beccd9287",
         "url": "https://api-management-discovery-production.azure-api.net/api/gtfs/feed/stibmivb/static"
       },
-      "sqliteBytes": 11034624,
-      "sqliteSha256": "dbf44842ddb92e8c69b1e202eb0b096b9b11bdfb883a0ce95f9dd34008a77945",
+      "sqliteBytes": 10711040,
+      "sqliteSha256": "6ef4b911044475336e0f7e444b38e55ab232e2d1f25daab31b33c537510b33f2",
       "window": {
         "end": "2027-01-03",
-        "start": "2026-12-14"
-      }
+        "start": "2026-12-19"
+      },
+      "content": "2ff77ea0eb5dacee7bf315dddc90be925313396681bc3680cd6e909416a9ccaf"
     },
     {
       "bytes": 13210381,
