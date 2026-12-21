@@ -1,46 +1,55 @@
 {
   "version": 1,
-  "built": "2026-12-20T09:21:01Z",
+  "built": "2026-12-21T10:30:18Z",
   "window": {
-    "start": "2026-12-20",
+    "start": "2026-12-21",
     "end": "2027-01-03"
   },
-  "totalBytes": 53523883,
+  "totalBytes": 50287745,
   "operators": [
     {
-      "bytes": 24419012,
+      "bytes": 22004472,
       "counts": {
-        "patterns": 36115,
+        "patterns": 32419,
         "routes": 2057,
-        "shapes": 6369,
-        "stops": 25196,
-        "trips": 215359
+        "shapes": 5980,
+        "stops": 25113,
+        "trips": 193311
       },
-      "file": "delijn-4cce46f46936.sqlite.gz",
+      "file": "delijn-e61713c790c1.sqlite.gz",
       "format": 2,
       "id": "delijn",
       "measured": {
-        "fullSqliteBytes": 209944576,
-        "gtfsBytes": 142785307
+        "fullSqliteBytes": 201216000,
+        "gtfsBytes": 136259462
       },
       "name": "De Lijn",
-      "sha256": "4cce46f469360cb11cd48ce68a6f48021255f6efe3be0ec53bbb3cc04bee08a1",
+      "sha256": "e61713c790c1c1c07fd624babfca2f32617d17cc99f2aa7c664186de49a1f83b",
       "source": {
         "attribution": "De Lijn via Belgian Mobility open data",
-        "etag": "\"0x8DF5E3E8B9BB20B\"",
-        "lastDay": "2027-02-27",
+        "etag": "\"0x8DF5F0752C4D5F4\"",
+        "lastDay": "2027-02-28",
         "licence": "CC BY 4.0",
-        "sha256": "950e9bd50bb1a05ea4369aef15737aac0f2a0dd3e6453bb9512c0d3faf0d40e7",
+        "sha256": "49a24c16809cfe8f7712fecce68bd4b3d34089d9d4c36c4b390ea65440363b96",
         "url": "https://api-management-discovery-production.azure-api.net/api/gtfs/feed/delijn/static"
       },
-      "sqliteBytes": 61448192,
-      "sqliteSha256": "d4e0a7c503aecc2833d583db5cc62a569909fdf1d10553ff656c9bf2bd54b165",
+      "sqliteBytes": 54996992,
+      "sqliteSha256": "d4b287efd0241c5db842d03ed07201c589480e406579c766c60278625e67d483",
       "window": {
-        "end": "2027-01-16",
-        "start": "2026-12-20"
+        "end": "2027-01-17",
+        "start": "2026-12-21"
       },
-      "content": "80d05d173fe311e6581abb5fa638cefe142599bc79d6cabbff9e635355881fa4",
+      "content": "590f02e50baf469ad92eb6c14f1f5e541a3464a3583676e521e14afb03557213",
       "deltas": [
+        {
+          "fromSha256": "4cce46f469360cb11cd48ce68a6f48021255f6efe3be0ec53bbb3cc04bee08a1",
+          "toSha256": "e61713c790c1c1c07fd624babfca2f32617d17cc99f2aa7c664186de49a1f83b",
+          "from": "80d05d173fe311e6581abb5fa638cefe142599bc79d6cabbff9e635355881fa4",
+          "to": "590f02e50baf469ad92eb6c14f1f5e541a3464a3583676e521e14afb03557213",
+          "file": "delijn-4cce46f46936-e61713c790c1.delta.gz",
+          "bytes": 681211,
+          "sha256": "46ea002b7b366755c8328054715dd81e15d7e414c4c41cea376503047f941870"
+        },
         {
           "fromSha256": "92cb08e20d07f268322e5e5f2c7e5cef06a7536b632a2503f4be08fc52ce2cee",
           "toSha256": "4cce46f469360cb11cd48ce68a6f48021255f6efe3be0ec53bbb3cc04bee08a1",
@@ -80,13 +89,13 @@
       ]
     },
     {
-      "bytes": 6635001,
+      "bytes": 6510239,
       "counts": {
-        "patterns": 6869,
-        "routes": 519,
-        "shapes": 5594,
-        "stops": 1831,
-        "trips": 14057
+        "patterns": 6913,
+        "routes": 524,
+        "shapes": 5627,
+        "stops": 1829,
+        "trips": 14230
       },
       "extra": {
         "attribution": "ICE and Eurostar: GTFS.DE, data by DELFI e.V.",
@@ -94,29 +103,41 @@
         "sha256": "c57200d6d5a72991f9fe455950e0c7c816d5b908fad1e5c6bd917a801b89efa4",
         "url": "https://download.gtfs.de/germany/fv_free/latest.zip"
       },
-      "file": "nmbssncb-b6b77ea1410f.sqlite.gz",
+      "file": "nmbssncb-ec7107444446.sqlite.gz",
       "format": 2,
       "id": "nmbssncb",
       "measured": {
-        "fullSqliteBytes": 105488384,
-        "gtfsBytes": 7774305
+        "fullSqliteBytes": 104751104,
+        "gtfsBytes": 7753468
       },
       "name": "NMBS/SNCB",
-      "sha256": "b6b77ea1410f6a137b90f83a17380babd7da24a71240e83bea92c04e599c1497",
+      "sha256": "ec71074444467d0693ae2cc7cbde9f4fdcfe81f07ebd19c3eff2dc9cc19777d5",
       "source": {
         "attribution": "NMBS/SNCB via Belgian Mobility open data",
-        "etag": "\"0x8DF5E2DBCCC5365\"",
+        "etag": "\"0x8DF5EF6DDDF8436\"",
         "lastDay": "2027-09-30",
         "licence": "CC BY 4.0",
-        "sha256": "a76a6f5a363f071caa72b60de9a4045fa863873a4c8f1cb5457872a20228d650",
+        "sha256": "b2ad01d2692bba97ad40a746e2817aaf970daf70441aa0c5b6401ac9d57f68de",
         "url": "https://api-management-discovery-production.azure-api.net/api/gtfs/feed/nmbssncb/static"
       },
-      "sqliteBytes": 16187392,
-      "sqliteSha256": "ba9b4188cded894a0ba2b850a512a70c3f8f23a45311ac27035f2c0a62d29fda",
+      "sqliteBytes": 16261120,
+      "sqliteSha256": "087c937791d3544546e40428e1b91844d0114bf066aa68971cd4694d120a53c0",
       "window": {
-        "end": "2027-01-16",
-        "start": "2026-12-20"
+        "end": "2027-01-17",
+        "start": "2026-12-21"
       },
+      "content": "cc9e1a67abf63a78db9a82b5075b865ea79ac72d7b6ec24bbc60e9a9bb88d348",
+      "deltas": [
+        {
+          "fromSha256": "b6b77ea1410f6a137b90f83a17380babd7da24a71240e83bea92c04e599c1497",
+          "toSha256": "ec71074444467d0693ae2cc7cbde9f4fdcfe81f07ebd19c3eff2dc9cc19777d5",
+          "from": "b30f09ff0c75c898364a62e6d7f063e1db8b9e1b98729acb36be96de14e42675",
+          "to": "cc9e1a67abf63a78db9a82b5075b865ea79ac72d7b6ec24bbc60e9a9bb88d348",
+          "file": "nmbssncb-b6b77ea1410f-ec7107444446.delta.gz",
+          "bytes": 2141889,
+          "sha256": "63d59b10fc4e23e634b8deffe27084074a678a6b985adbd4a7cecc68c1f96339"
+        }
+      ],
       "platformSides": "2b778ecc2f2c9504ff2d52e0f67889bf91e8ef8ec36c714ffb60394e3efd933e"
     },
     {
@@ -154,39 +175,48 @@
       "content": "2ff77ea0eb5dacee7bf315dddc90be925313396681bc3680cd6e909416a9ccaf"
     },
     {
-      "bytes": 13171543,
+      "bytes": 12777979,
       "counts": {
-        "patterns": 15014,
+        "patterns": 14846,
         "routes": 847,
-        "shapes": 5958,
-        "stops": 30869,
-        "trips": 140199
+        "shapes": 5901,
+        "stops": 30865,
+        "trips": 119298
       },
-      "file": "tec-44add660c0fa.sqlite.gz",
+      "file": "tec-3fb8c3fe86b8.sqlite.gz",
       "format": 2,
       "id": "tec",
       "measured": {
-        "fullSqliteBytes": 173735936,
-        "gtfsBytes": 92581177
+        "fullSqliteBytes": 173346816,
+        "gtfsBytes": 92050620
       },
       "name": "TEC",
-      "sha256": "44add660c0fa1ccde57b90fd05806654e2979c6df4beea357c822672a8ff6dc9",
+      "sha256": "3fb8c3fe86b832660206b3b2f631ae8d0ff2ed10ad52776a808b1fdb09729610",
       "source": {
         "attribution": "TEC via Belgian Mobility open data",
-        "etag": "\"0x8DF5E474448986A\"",
+        "etag": "\"0x8DF5F0FDB8A24AB\"",
         "lastDay": "2027-03-15",
         "licence": "CC BY 4.0",
-        "sha256": "5dd911bce42286cc1643e643822feb61537c0a4ee2d8e5f0832837dd92cc4de3",
+        "sha256": "9670e117ab7e1f3814e74a6cb303d0db202622203f3117367f4db28fdf2253f7",
         "url": "https://api-management-discovery-production.azure-api.net/api/gtfs/feed/tec/static"
       },
-      "sqliteBytes": 30818304,
-      "sqliteSha256": "e5e36d2c2ab8ca91053c9445e2149c59114eeae2a8c4cbb704c81dd4e168199a",
+      "sqliteBytes": 29876224,
+      "sqliteSha256": "19f4dd446d4c6e2635b615f9deb6e5a7c06904b7a40de1fbbd173cc1f856619b",
       "window": {
-        "end": "2027-01-16",
-        "start": "2026-12-20"
+        "end": "2027-01-17",
+        "start": "2026-12-21"
       },
-      "content": "ebcb0d9a1ce206158864d3b18be6f89627b4ea43ce49ae81411682dda81b7e15",
+      "content": "5f3b566d336a81f61dd56f21534f86cae9341bafddf115cd46c4e30c3ae0fcbf",
       "deltas": [
+        {
+          "fromSha256": "44add660c0fa1ccde57b90fd05806654e2979c6df4beea357c822672a8ff6dc9",
+          "toSha256": "3fb8c3fe86b832660206b3b2f631ae8d0ff2ed10ad52776a808b1fdb09729610",
+          "from": "ebcb0d9a1ce206158864d3b18be6f89627b4ea43ce49ae81411682dda81b7e15",
+          "to": "5f3b566d336a81f61dd56f21534f86cae9341bafddf115cd46c4e30c3ae0fcbf",
+          "file": "tec-44add660c0fa-3fb8c3fe86b8.delta.gz",
+          "bytes": 110173,
+          "sha256": "8b45599534cd3b0c05e251753c2653a26ad7e464164dc0d6026bed880b057200"
+        },
         {
           "fromSha256": "915d1a28f711132f02924cfc7ab048341f67063047e6607870239e3d1e760fee",
           "toSha256": "44add660c0fa1ccde57b90fd05806654e2979c6df4beea357c822672a8ff6dc9",
@@ -226,29 +256,29 @@
       ]
     },
     {
-      "bytes": 5481905,
+      "bytes": 5178633,
       "counts": {
-        "patterns": 10381,
-        "routes": 647,
-        "shapes": 1347,
-        "stops": 8758,
-        "trips": 45697
+        "patterns": 9864,
+        "routes": 637,
+        "shapes": 1246,
+        "stops": 8376,
+        "trips": 43183
       },
-      "file": "border-4faa168f1dc8.sqlite.gz",
+      "file": "border-16c51b941f5f.sqlite.gz",
       "format": 2,
       "id": "border",
       "measured": {
-        "fullSqliteBytes": 55275520,
-        "gtfsBytes": 146548630
+        "fullSqliteBytes": 54755328,
+        "gtfsBytes": 144137355
       },
       "name": "Over de grens",
-      "sha256": "4faa168f1dc88e46eded84732c348acbbd7652bbca35c7dd40174b637cdc525f",
+      "sha256": "16c51b941f5f3403b475d798c645330fe7656ff2665c6f2d0a646207c8894c2c",
       "source": {
         "attribution": "Across the border: GTFS.DE, data by DELFI e.V. (CC BY 4.0); Administration des transports publics, Luxembourg (CC BY 4.0); Il\u00e9via, Fluo Grand Est, Stibus, Transvilles and TGL via transport.data.gouv.fr (Licence Ouverte 2.0)",
         "etag": "",
         "lastDay": "2027-08-31",
         "licence": "CC BY 4.0; Licence Ouverte 2.0",
-        "sha256": "9ca5a56c714892d552d728c803ee036a215c817dd6e386d7065e737ca9ae3125",
+        "sha256": "60195711e53877875b571e063d9e9ff80181ccc957a95a99dc1dd184544f0f89",
         "url": [
           "https://download.gtfs.de/germany/nv_free/latest.zip",
           "https://download.gtfs.de/germany/rv_free/latest.zip",
@@ -260,12 +290,24 @@
           "https://www.data.gouv.fr/api/1/datasets/r/4f11e16d-e326-44fe-b18a-d83e7d041806"
         ]
       },
-      "sqliteBytes": 14315520,
-      "sqliteSha256": "dff33443ad6a7e419ecb496d95e2e1df2aace624e6286a46f02a82bec6d80628",
+      "sqliteBytes": 13529088,
+      "sqliteSha256": "92add0d74a733567398a72f59e893f656ce7f3a7bc2f7d74e9766fd5f5226e3f",
       "window": {
-        "end": "2027-01-16",
-        "start": "2026-12-20"
-      }
+        "end": "2027-01-17",
+        "start": "2026-12-21"
+      },
+      "content": "fbff71af2d416639fceddfc50d98ccb2235aeb82b749f1e25362d71db3d203dc",
+      "deltas": [
+        {
+          "fromSha256": "4faa168f1dc88e46eded84732c348acbbd7652bbca35c7dd40174b637cdc525f",
+          "toSha256": "16c51b941f5f3403b475d798c645330fe7656ff2665c6f2d0a646207c8894c2c",
+          "from": "e6e2a01cedd8ad952cd34bc3bf01fbcecde7c69894c36c6f2204a773be19778c",
+          "to": "fbff71af2d416639fceddfc50d98ccb2235aeb82b749f1e25362d71db3d203dc",
+          "file": "border-4faa168f1dc8-16c51b941f5f.delta.gz",
+          "bytes": 76664,
+          "sha256": "d7b681e4346f94350a963ce3dcc1a6480fda0505429a4cd6ffb947341412a880"
+        }
+      ]
     }
   ]
 }
